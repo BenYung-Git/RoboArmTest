@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Zu 5 外觀預覽</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #1c1b19;
+      --muted: #6d675f;
+      --line: #e2ddd4;
+      --panel: rgba(251, 250, 247, 0.94);
+      --accent: #9d2c2c;
+      --track: #e6e1d8;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: #e7e4dc; }
+    body {
+      display: flex;
+      font-family: "Segoe UI", "Microsoft JhengHei", "PingFang TC", sans-serif;
+      color: var(--ink);
+      overflow: hidden;
+    }
+    #view { position: relative; flex: 1 1 auto; min-width: 0; height: 100%; }
+    #view canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    #raw {
+      width: 460px;
+      flex: 0 0 460px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background: #e8e6e1;
+      border-left: 1px solid #d4cfc6;
+    }
+    #raw[hidden] { display: none; }
+    #rawHead { padding: 14px 14px 8px; }
+    #rawCanvas { flex: 1; min-height: 0; width: 100%; display: block; touch-action: none; }
+    #panel {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      width: 292px;
+      max-height: calc(100% - 32px);
+      overflow: auto;
+      padding: 18px 16px 14px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+    .eyebrow {
+      margin: 0;
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+    h1 {
+      margin: 4px 0 0;
+      font-size: 22px;
+      font-weight: 620;
+      letter-spacing: -0.03em;
+    }
+    .spec { margin: 4px 0 14px; color: var(--muted); font-size: 12.5px; }
+    .row { margin: 0 0 10px; }
+    .row-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12.5px;
+      margin-bottom: 3px;
+    }
+    .deg { font-variant-numeric: tabular-nums; color: var(--muted); }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      margin: 0;
+    }
+    .poses { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 10px; }
+    button {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 5px 10px;
+      font: inherit;
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+    button.active { border-color: var(--accent); color: var(--accent); }
+    .toggle {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      margin: 2px 0 10px;
+    }
+    #reach {
+      margin: 0 0 8px;
+      font-size: 12.5px;
+      font-variant-numeric: tabular-nums;
+    }
+    .scale-list {
+      list-style: none;
+      margin: 0 0 10px;
+      padding: 8px 0 0;
+      border-top: 1px solid var(--line);
+    }
+    .scale-list li {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 12.5px;
+      padding: 3px 0;
+    }
+    .scale-list b { font-weight: 620; font-variant-numeric: tabular-nums; }
+    .note { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+    #loading {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: #e7e4dc;
+      font-size: 15px;
+      letter-spacing: 0.02em;
+    }
+    #hint {
+      position: absolute;
+      right: 16px;
+      bottom: 14px;
+      margin: 0;
+      color: #6f6a62;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div id="loading">正在載入 Zu 5…</div>
+  <div id="view">
+  <aside id="panel" hidden>
+    <p class="eyebrow">外觀預覽</p>
+    <h1>Zu 5</h1>
+    <p class="spec">六軸協作臂 · 臂展 954 mm · 負載 5 kg · 自重 23 kg</p>
+    <div id="sliders"></div>
+    <div class="poses" id="poses"></div>
+    <label class="toggle"><input id="demo" type="checkbox" /> 緩慢演示</label>
+    <label class="toggle"><input id="scaleOn" type="checkbox" /> 顯示與實機同比例</label>
+    <label class="toggle"><input id="rawOn" type="checkbox" /> 顯示原關節圖</label>
+    <ul class="scale-list">
+      <li><span>大臂 J2–J3</span><b id="lenUpper">430 mm</b></li>
+      <li><span>小臂 J3–J4</span><b id="lenFore">386 mm</b></li>
+      <li><span>底座直徑</span><b>158 mm</b></li>
+      <li><span>公開臂展</span><b>954 mm</b></li>
+      <li><span>高度尺</span><b>500 mm</b></li>
+    </ul>
+    <p id="reach"></p>
+    <p class="note">手臂是官方網格的 1:1。大臂、小臂兩段是模型上實時量到的關節中心距，姿勢改變時長度不變，可直接拿尺對實機同一段。底座直徑和臂展是公開規格。鋁架與控制箱是示意，不能對實機。</p>
+  </aside>
+  <p id="hint">拖曳旋轉 · 滾輪縮放</p>
+  </div>
+  <aside id="raw" hidden>
+    <div id="rawHead">
+      <p class="eyebrow">原始 STL</p>
+      <p class="spec">7 個原檔並排，包含底座 link0。未上色、未平滑、未組裝、未縮放。檔案裡沒有顏色，灰色只為看見三角形。</p>
+    </div>
+    <canvas id="rawCanvas"></canvas>
+  </aside>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three.module.js",
+      "three/addons/": "./vendor/addons/"
+    }
+  }
+  </script>
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { STLLoader } from "three/addons/loaders/STLLoader.js";
+    import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+    const LINKS = {
+      link0: { file: "meshes/link0.STL", color: 0xd8d5ce, metalness: 0.42, roughness: 0.38 },
+      Link1: { file: "meshes/Link1.STL", color: 0xf3f2ef, metalness: 0.06, roughness: 0.46 },
+      Link2: { file: "meshes/Link2.STL", color: 0xf6f5f2, metalness: 0.05, roughness: 0.44 },
+      Link3: { file: "meshes/Link3.STL", color: 0xf2f1ee, metalness: 0.05, roughness: 0.46 },
+      Link4: { file: "meshes/Link4.STL", color: 0xf5f4f1, metalness: 0.06, roughness: 0.44 },
+      Link5: { file: "meshes/Link5.STL", color: 0xf3f2ef, metalness: 0.06, roughness: 0.44 },
+      Link6: { file: "meshes/Link6.STL", color: 0x2f2f2f, metalness: 0.62, roughness: 0.32 },
+    };
+
+    const JOINTS = [
+      { id: "J1", label: "底座旋轉", lower: -6.28, upper: 6.28, xyz: [0, 0, 0.12015], rpy: [0, 0, 0], parent: "link0", child: "Link1" },
+      { id: "J2", label: "大臂", lower: -1.48, upper: 4.62, xyz: [0, 0, 0], rpy: [1.5708, 0, 0], parent: "Link1", child: "Link2" },
+      { id: "J3", label: "肘部", lower: -3.05, upper: 3.05, xyz: [0.43, 0, 0], rpy: [0, 0, 0], parent: "Link2", child: "Link3" },
+      { id: "J4", label: "腕轉", lower: -1.48, upper: 4.62, xyz: [0.3685, 0, -0.114], rpy: [0, 0, 0], parent: "Link3", child: "Link4" },
+      { id: "J5", label: "腕擺", lower: -6.28, upper: 6.28, xyz: [0, -0.1135, 0], rpy: [1.5708, 0, 0], parent: "Link4", child: "Link5" },
+      { id: "J6", label: "末端", lower: -6.28, upper: 6.28, xyz: [0, 0.107, 0], rpy: [-1.5708, 0, 0], parent: "Link5", child: "Link6" },
+    ];
+
+    const POSES = {
+      zero:  { name: "零位", deg: [0, 0, 0, 0, 0, 0] },
+      lift:  { name: "抬臂", deg: [40, 36, 78, 8, 46, 0] },
+      reach: { name: "前伸", deg: [0, 12, 42, 0, 30, 0] },
+      fold:  { name: "收納", deg: [25, 8, 150, 110, 15, 0] },
+    };
+
+    const deg2rad = THREE.MathUtils.degToRad;
+    const rad2deg = THREE.MathUtils.radToDeg;
+    const angles = POSES.lift.deg.slice();
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xddd9d0);
+    scene.environmentIntensity = 0.5;
+
+    const view = document.getElementById("view");
+    const camera = new THREE.PerspectiveCamera(36, 1, 0.05, 40);
+    camera.position.set(1.82, 1.52, 2.1);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    view.prepend(renderer.domElement);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.target.set(0.16, 1.0, 0.02);
+    controls.minDistance = 0.35;
+    controls.maxDistance = 5;
+    controls.maxPolarAngle = Math.PI * 0.49;
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.045).texture;
+    pmrem.dispose();
+
+    const hemi = new THREE.HemisphereLight(0xfffaf4, 0xc8c2b6, 0.42);
+    scene.add(hemi);
+    const key = new THREE.DirectionalLight(0xfff1e2, 2.4);
+    key.position.set(2.4, 3.6, 1.8);
+    key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.camera.near = 0.5;
+    key.shadow.camera.far = 9;
+    key.shadow.camera.left = -2.2;
+    key.shadow.camera.right = 2.2;
+    key.shadow.camera.top = 2.2;
+    key.shadow.camera.bottom = -2.2;
+    key.shadow.bias = -0.00035;
+    scene.add(key);
+    const fill = new THREE.DirectionalLight(0xe4ebf6, 0.55);
+    fill.position.set(-2.2, 1.8, -1.2);
+    scene.add(fill);
+
+    const tile = document.createElement("canvas");
+    tile.width = tile.height = 128;
+    const tg = tile.getContext("2d");
+    tg.fillStyle = "#e3e0d8";
+    tg.fillRect(0, 0, 128, 128);
+    tg.strokeStyle = "#d3cfc6";
+    tg.lineWidth = 2;
+    tg.strokeRect(1, 1, 126, 126);
+    const floorTex = new THREE.CanvasTexture(tile);
+    floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
+    floorTex.repeat.set(14, 14);
+    floorTex.colorSpace = THREE.SRGBColorSpace;
+    floorTex.anisotropy = 8;
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(8, 8),
+      new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.92, metalness: 0.02 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xe6e3db, roughness: 0.96 });
+    const backWall = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 2.5), wallMat);
+    backWall.position.set(0, 1.25, -1.2);
+    backWall.receiveShadow = true;
+    scene.add(backWall);
+    const sideWall = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.5), wallMat);
+    sideWall.position.set(-1.7, 1.25, 0.3);
+    sideWall.rotation.y = Math.PI / 2;
+    sideWall.receiveShadow = true;
+    scene.add(sideWall);
+
+    const alum = new THREE.MeshStandardMaterial({ color: 0xd5d8dc, metalness: 0.62, roughness: 0.34 });
+    const stand = new THREE.Group();
+    const span = 0.52;
+    const postH = 0.64;
+    function box(w, h, d, x, y, z, mat) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      stand.add(mesh);
+      return mesh;
+    }
+    for (const x of [-span / 2, span / 2]) {
+      for (const z of [-span / 2, span / 2]) box(0.04, postH, 0.04, x, postH / 2 + 0.02, z, alum);
+    }
+    for (const y of [0.06, 0.34, 0.64]) {
+      box(span, 0.04, 0.04, 0, y, -span / 2, alum);
+      box(span, 0.04, 0.04, 0, y, span / 2, alum);
+      box(0.04, 0.04, span, -span / 2, y, 0, alum);
+      box(0.04, 0.04, span, span / 2, y, 0, alum);
+    }
+    const plateMat = new THREE.MeshStandardMaterial({ color: 0xcfd3d7, metalness: 0.55, roughness: 0.36 });
+    box(0.46, 0.012, 0.46, 0, 0.676, 0, plateMat);
+    const shelfMat = new THREE.MeshStandardMaterial({ color: 0xd8d4cc, roughness: 0.7, metalness: 0.08 });
+    box(0.44, 0.008, 0.36, 0, 0.16, 0, shelfMat);
+    const cabMat = new THREE.MeshStandardMaterial({ color: 0xe7e3db, roughness: 0.64, metalness: 0.04 });
+    const cab = box(0.41, 0.28, 0.235, 0, 0.304, 0, cabMat);
+    const lidMat = new THREE.MeshStandardMaterial({ color: 0xb43333, roughness: 0.48, metalness: 0.06 });
+    box(0.41, 0.022, 0.235, 0, 0.455, 0, lidMat);
+    scene.add(stand);
+    cab.visible = true;
+
+    const scaleRoot = new THREE.Group();
+    scaleRoot.visible = false;
+    scene.add(scaleRoot);
+    const markMat = new THREE.MeshBasicMaterial({ color: 0x9d2c2c });
+    function markBox(w, h, d, x, y, z) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), markMat);
+      mesh.position.set(x, y, z);
+      scaleRoot.add(mesh);
+      return mesh;
+    }
+    const rulerX = 0.48;
+    const rulerZ = 0.36;
+    markBox(0.008, 0.5, 0.008, rulerX, 0.25, rulerZ);
+    for (let i = 0; i <= 5; i += 1) {
+      const tick = i % 5 === 0 ? 0.05 : 0.028;
+      markBox(tick, 0.006, 0.012, rulerX + tick / 2, i * 0.1, rulerZ);
+    }
+    const baseRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.073, 0.079, 64),
+      new THREE.MeshBasicMaterial({ color: 0x9d2c2c, side: THREE.DoubleSide, depthTest: false })
+    );
+    baseRing.rotation.x = -Math.PI / 2;
+    baseRing.position.y = 0.686;
+    baseRing.renderOrder = 2;
+    scaleRoot.add(baseRing);
+
+    function makeTag(text) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 256;
+      canvas.height = 64;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "rgba(251,250,247,0.94)";
+      ctx.fillRect(0, 0, 256, 64);
+      ctx.strokeStyle = "#9d2c2c";
+      ctx.lineWidth = 4;
+      ctx.strokeRect(3, 3, 250, 58);
+      ctx.fillStyle = "#1c1b19";
+      ctx.font = "600 28px Segoe UI, Microsoft JhengHei, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, 128, 34);
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      const tag = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.2, 0.05),
+        new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthTest: false })
+      );
+      tag.renderOrder = 4;
+      scaleRoot.add(tag);
+      return tag;
+    }
+    const upperTag = makeTag("大臂 430 mm");
+    const foreTag = makeTag("小臂 386 mm");
+    const baseTag = makeTag("底座 Ø158");
+    const rulerTag = makeTag("500 mm");
+    rulerTag.position.set(rulerX + 0.12, 0.52, rulerZ);
+    baseTag.position.set(0.22, 0.8, 0.02);
+
+    function dimLine() {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6), 3));
+      const line = new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: 0x9d2c2c, depthTest: false }));
+      line.frustumCulled = false;
+      line.renderOrder = 3;
+      scaleRoot.add(line);
+      return line;
+    }
+    const upperLine = dimLine();
+    const foreLine = dimLine();
+    const pA = new THREE.Vector3();
+    const pB = new THREE.Vector3();
+    const mid = new THREE.Vector3();
+    const camRight = new THREE.Vector3();
+    function placeDim(line, tag, from, to) {
+      from.getWorldPosition(pA);
+      to.getWorldPosition(pB);
+      const pos = line.geometry.attributes.position;
+      pos.setXYZ(0, pA.x, pA.y, pA.z);
+      pos.setXYZ(1, pB.x, pB.y, pB.z);
+      pos.needsUpdate = true;
+      mid.copy(pA).add(pB).multiplyScalar(0.5);
+      camRight.setFromMatrixColumn(camera.matrixWorld, 0);
+      tag.position.copy(mid).addScaledVector(camRight, 0.08);
+      tag.quaternion.copy(camera.quaternion);
+      return pA.distanceTo(pB) * 1000;
+    }
+
+    const mount = new THREE.Group();
+    mount.position.y = 0.682;
+    mount.rotation.x = -Math.PI / 2;
+    scene.add(mount);
+
+    const linkGroups = {};
+    const pivots = [];
+    function ensureLink(name) {
+      if (!linkGroups[name]) {
+        const group = new THREE.Group();
+        group.name = name;
+        linkGroups[name] = group;
+      }
+      return linkGroups[name];
+    }
+    mount.add(ensureLink("link0"));
+    for (const joint of JOINTS) {
+      const pivot = new THREE.Group();
+      pivot.position.set(joint.xyz[0], joint.xyz[1], joint.xyz[2]);
+      const rest = new THREE.Quaternion().setFromEuler(new THREE.Euler(joint.rpy[0], joint.rpy[1], joint.rpy[2], "ZYX"));
+      pivot.userData.rest = rest;
+      pivot.userData.axis = new THREE.Vector3(0, 0, 1);
+      pivot.quaternion.copy(rest);
+      ensureLink(joint.parent).add(pivot);
+      pivot.add(ensureLink(joint.child));
+      pivots.push(pivot);
+    }
+
+    const axisQuat = new THREE.Quaternion();
+    function applyAngles() {
+      JOINTS.forEach((joint, i) => {
+        const rad = THREE.MathUtils.clamp(deg2rad(angles[i]), joint.lower, joint.upper);
+        angles[i] = rad2deg(rad);
+        axisQuat.setFromAxisAngle(pivots[i].userData.axis, rad);
+        pivots[i].quaternion.copy(pivots[i].userData.rest).multiply(axisQuat);
+      });
+    }
+
+    const sliderRoot = document.getElementById("sliders");
+    const readouts = [];
+    const inputs = [];
+    const jointHeld = Array(JOINTS.length).fill(false);
+    const jointIdle = Array(JOINTS.length).fill(0);
+    let showJointStl = () => {};
+    let hideJointStl = () => {};
+    function touchJoint(i) {
+      showJointStl(i);
+      clearTimeout(jointIdle[i]);
+      jointIdle[i] = setTimeout(() => hideJointStl(i), 220);
+    }
+    function releaseJoint(i) {
+      jointHeld[i] = false;
+      clearTimeout(jointIdle[i]);
+      hideJointStl(i);
+    }
+    JOINTS.forEach((joint, i) => {
+      const row = document.createElement("div");
+      row.className = "row";
+      const top = document.createElement("div");
+      top.className = "row-top";
+      const name = document.createElement("span");
+      name.textContent = joint.id + " " + joint.label;
+      const deg = document.createElement("span");
+      deg.className = "deg";
+      top.append(name, deg);
+      const input = document.createElement("input");
+      input.type = "range";
+      input.min = rad2deg(joint.lower).toFixed(1);
+      input.max = rad2deg(joint.upper).toFixed(1);
+      input.step = "0.5";
+      input.addEventListener("pointerdown", (event) => {
+        jointHeld[i] = true;
+        showJointStl(i);
+        try { input.setPointerCapture(event.pointerId); } catch (error) { /* 滑桿未取得指標時仍以放開事件還原 */ }
+      });
+      input.addEventListener("pointerup", () => releaseJoint(i));
+      input.addEventListener("pointercancel", () => releaseJoint(i));
+      input.addEventListener("input", () => {
+        document.getElementById("demo").checked = false;
+        demoOn = false;
+        angles[i] = Number(input.value);
+        applyAngles();
+        syncReadouts();
+        setActivePose("");
+        touchJoint(i);
+      });
+      row.append(top, input);
+      sliderRoot.append(row);
+      readouts.push(deg);
+      inputs.push(input);
+    });
+
+    function syncReadouts() {
+      angles.forEach((value, i) => {
+        const shown = Math.round(value * 10) / 10;
+        readouts[i].textContent = shown.toFixed(1) + "°";
+        inputs[i].value = String(value);
+      });
+      const base = new THREE.Vector3();
+      const tip = new THREE.Vector3();
+      linkGroups.link0.getWorldPosition(base);
+      linkGroups.Link6.getWorldPosition(tip);
+      const reach = Math.hypot(tip.x - base.x, tip.z - base.z) * 1000;
+      const height = (tip.y - base.y) * 1000;
+      document.getElementById("reach").textContent =
+        "末端距底座軸 " + Math.round(reach) + " mm · 高度 " + Math.round(height) + " mm";
+    }
+
+    const poseBox = document.getElementById("poses");
+    let activePose = "lift";
+    function setActivePose(key) {
+      activePose = key;
+      for (const button of poseBox.querySelectorAll("button")) {
+        button.classList.toggle("active", button.dataset.pose === key);
+      }
+    }
+    for (const [key, pose] of Object.entries(POSES)) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.pose = key;
+      button.textContent = pose.name;
+      button.addEventListener("click", () => {
+        document.getElementById("demo").checked = false;
+        demoOn = false;
+        pose.deg.forEach((value, i) => {
+          const changed = Math.abs(angles[i] - value) > 0.05;
+          angles[i] = value;
+          if (changed) touchJoint(i);
+        });
+        applyAngles();
+        syncReadouts();
+        setActivePose(key);
+      });
+      poseBox.append(button);
+    }
+
+    const tour = [POSES.lift.deg, POSES.reach.deg, POSES.fold.deg, [-24, 22, 96, -18, 55, 18]];
+    let demoOn = false;
+    let demoIndex = 0;
+    let demoClock = 0;
+    document.getElementById("demo").addEventListener("change", (event) => {
+      demoOn = event.target.checked;
+      demoClock = 0;
+      if (demoOn) setActivePose("");
+    });
+    document.getElementById("scaleOn").addEventListener("change", (event) => {
+      scaleRoot.visible = event.target.checked;
+    });
+    const rawPanel = document.getElementById("raw");
+    document.getElementById("rawOn").addEventListener("change", (event) => {
+      rawPanel.hidden = !event.target.checked;
+      resize();
+    });
+
+    const loader = new STLLoader();
+    const armMeshes = {};
+    await Promise.all(Object.entries(LINKS).map(async ([name, spec]) => {
+      const geometry = await loader.loadAsync(spec.file);
+      geometry.computeVertexNormals();
+      const material = new THREE.MeshStandardMaterial({
+        color: spec.color,
+        metalness: spec.metalness,
+        roughness: spec.roughness,
+      });
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      linkGroups[name].add(mesh);
+      armMeshes[name] = mesh;
+    }));
+    showJointStl = (index) => {
+      const name = JOINTS[index].child;
+      const mesh = armMeshes[name];
+      if (!mesh) return;
+      mesh.material.color.setHex(0xc8c8c8);
+      mesh.material.metalness = 0.02;
+      mesh.material.roughness = 0.82;
+    };
+    hideJointStl = (index) => {
+      if (jointHeld[index]) return;
+      const name = JOINTS[index].child;
+      const spec = LINKS[name];
+      const mesh = armMeshes[name];
+      if (!mesh || !spec) return;
+      mesh.material.color.setHex(spec.color);
+      mesh.material.metalness = spec.metalness;
+      mesh.material.roughness = spec.roughness;
+    };
+
+    applyAngles();
+    syncReadouts();
+    setActivePose("lift");
+
+    const rawFiles = [
+      "meshes/link0.STL",
+      "meshes/Link1.STL",
+      "meshes/Link2.STL",
+      "meshes/Link3.STL",
+      "meshes/Link4.STL",
+      "meshes/Link5.STL",
+      "meshes/Link6.STL",
+    ];
+    const rawScene = new THREE.Scene();
+    rawScene.background = new THREE.Color(0xe8e6e1);
+    rawScene.add(new THREE.AmbientLight(0xffffff, 0.72));
+    const rawKey = new THREE.DirectionalLight(0xffffff, 0.85);
+    rawKey.position.set(0.4, 1.2, 1);
+    rawScene.add(rawKey);
+    const rawMat = new THREE.MeshPhongMaterial({
+      color: 0xc8c8c8,
+      specular: 0x151515,
+      shininess: 4,
+      flatShading: true,
+    });
+    const rawGeometries = await Promise.all(rawFiles.map((file) => loader.loadAsync(file)));
+    let rawCell = 0;
+    const rawItems = rawGeometries.map((geometry, index) => {
+      geometry.computeBoundingBox();
+      const size = geometry.boundingBox.getSize(new THREE.Vector3());
+      rawCell = Math.max(rawCell, size.x, size.y, size.z);
+      return { geometry, file: rawFiles[index] };
+    });
+    rawCell += 0.12;
+    const rawLabels = [];
+    const rawMeshes = {};
+    const rawColumns = 2;
+    rawItems.forEach((item, index) => {
+      const column = index % rawColumns;
+      const row = Math.floor(index / rawColumns);
+      const center = item.geometry.boundingBox.getCenter(new THREE.Vector3());
+      const mesh = new THREE.Mesh(item.geometry, rawMat);
+      mesh.position.set(column * rawCell - center.x, -row * rawCell - center.y, -center.z);
+      rawScene.add(mesh);
+      rawMeshes[item.file.split("/").pop()] = mesh;
+      const canvas = document.createElement("canvas");
+      canvas.width = 512;
+      canvas.height = 96;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#1c1b19";
+      ctx.font = "600 40px Segoe UI, Microsoft JhengHei, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(item.file.split("/").pop(), 256, 48);
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      const label = new THREE.Mesh(
+        new THREE.PlaneGeometry(rawCell * 0.72, rawCell * 0.14),
+        new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthTest: false })
+      );
+      label.position.set(column * rawCell, -row * rawCell + rawCell * 0.42, 0);
+      rawScene.add(label);
+      rawLabels.push(label);
+    });
+    const logoTexture = await new THREE.TextureLoader().loadAsync("WlLogo.png");
+    logoTexture.colorSpace = THREE.SRGBColorSpace;
+    logoTexture.magFilter = THREE.LinearFilter;
+    logoTexture.minFilter = THREE.LinearFilter;
+    const logoMaterial = new THREE.MeshBasicMaterial({
+      map: logoTexture,
+      transparent: true,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+    });
+    const faceLogos = [
+      ["link0", -0.0009, -0.0006, 0.044, 0, 0, 1, 0.12],
+      ["Link1", 0.0032, -0.0016, 0.0764, 0, 0, 1, 0.117],
+      ["Link1", 0.0002, 0.0002, -0.0802, 0, 0, -1, 0.1186],
+      ["Link2", 0.0005, -0.0005, -0.0644, 0, 0, 1, 0.1174],
+      ["Link2", 0.4299, -0.0003, -0.0647, 0, 0, 1, 0.1185],
+      ["Link2", 0.0778, -0.0005, -0.1443, 1, 0, 0, 0.118],
+      ["Link2", 0.3528, -0.0004, -0.1447, -1, 0, 0, 0.1189],
+      ["Link3", 0.3689, -0.0004, 0.0553, 0, 0, 1, 0.0743],
+      ["Link3", 0.3681, -0.0008, -0.0692, 0, 0, -1, 0.0815],
+      ["Link3", 0.3196, -0.0005, -0.0012, 1, 0, 0, 0.081],
+      ["Link4", -0.0011, -0.0007, 0.0488, 0, 0, 1, 0.088],
+      ["Link4", -0.0004, -0.0682, -0.0007, 0, -1, 0, 0.081],
+      ["Link5", -0.0004, 0.067, 0.0002, 0, 1, 0, 0.081],
+      ["Link5", -0.0002, -0.0755, 0.0002, 0, -1, 0, 0.08],
+      ["Link5", -0.0004, -0.0007, -0.0493, 0, 0, -1, 0.0885],
+      ["Link6", -0.0011, 0.0004, -0.0017, 0, 0, 1, 0.077],
+      ["Link6", -0.002, 0.0005, -0.044, 0, 0, -1, 0.0838],
+      ["Link2", -0.002, 0.0038, -0.2212, 0, 0, -1, 0.113],
+      ["Link2", 0.4324, -0.0049, -0.2212, 0, 0, -1, 0.113],
+      ["Link1", 0.0005, 0.0684, 0.0086, 0, 1, 0, 0.132],
+    ];
+    const logoNormal = new THREE.Vector3();
+    faceLogos.forEach(([link, x, y, z, nx, ny, nz, diameter]) => {
+      const parent = armMeshes[link];
+      if (!parent) return;
+      const logo = new THREE.Mesh(new THREE.CircleGeometry(diameter * 0.6 / 2, 48), logoMaterial);
+      logoNormal.set(nx, ny, nz);
+      logo.position.set(x, y, z).addScaledVector(logoNormal, 0.0012);
+      logo.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), logoNormal);
+      logo.renderOrder = 2;
+      parent.add(logo);
+    });
+    const flange = armMeshes.Link6;
+    if (flange) {
+      const markMat = new THREE.MeshBasicMaterial({ color: 0x9d2c2c });
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.006, 0.02), markMat);
+      stripe.position.set(0.0435, 0, -0.03);
+      flange.add(stripe);
+      const tick = new THREE.Mesh(new THREE.BoxGeometry(0.0035, 0.009, 0.0014), markMat);
+      tick.position.set(0, 0.0275, -0.0002);
+      flange.add(tick);
+    }
+    const rawCanvas = document.getElementById("rawCanvas");
+    const rawRenderer = new THREE.WebGLRenderer({ antialias: true, canvas: rawCanvas });
+    rawRenderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    rawRenderer.outputColorSpace = THREE.SRGBColorSpace;
+    rawRenderer.toneMapping = THREE.NoToneMapping;
+    const rawCamera = new THREE.PerspectiveCamera(36, 1, 0.01, 40);
+    const rawControls = new OrbitControls(rawCamera, rawCanvas);
+    rawControls.enableDamping = true;
+    rawControls.dampingFactor = 0.08;
+    function fitRawCamera() {
+      const rawFit = new THREE.Box3().setFromObject(rawScene);
+      const rawSize = rawFit.getSize(new THREE.Vector3());
+      const rawCenter = rawFit.getCenter(new THREE.Vector3());
+      const vFov = THREE.MathUtils.degToRad(rawCamera.fov);
+      const hFov = 2 * Math.atan(Math.tan(vFov / 2) * rawCamera.aspect);
+      const rawDist = Math.max(
+        (rawSize.y / 2) / Math.tan(vFov / 2),
+        (rawSize.x / 2) / Math.tan(hFov / 2)
+      ) * 1.12;
+      rawCamera.position.set(rawCenter.x, rawCenter.y, rawCenter.z + rawDist);
+      rawControls.target.copy(rawCenter);
+      rawCamera.updateProjectionMatrix();
+    }
+
+    document.getElementById("loading").remove();
+    document.getElementById("panel").hidden = false;
+
+    function resize() {
+      const width = view.clientWidth;
+      const height = view.clientHeight;
+      camera.aspect = width / Math.max(height, 1);
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height, false);
+      if (!rawPanel.hidden) {
+        const rawWidth = rawCanvas.clientWidth;
+        const rawHeight = rawCanvas.clientHeight;
+        if (rawWidth > 0 && rawHeight > 0) {
+          rawCamera.aspect = rawWidth / rawHeight;
+          rawCamera.updateProjectionMatrix();
+          rawRenderer.setSize(rawWidth, rawHeight, false);
+        }
+      }
+    }
+    resize();
+    fitRawCamera();
+
+    const clock = new THREE.Clock();
+    function frame() {
+      const dt = clock.getDelta();
+      if (demoOn) {
+        demoClock += dt;
+        const duration = 3.4;
+        const from = tour[demoIndex];
+        const to = tour[(demoIndex + 1) % tour.length];
+        const u = Math.min(demoClock / duration, 1);
+        const s = u * u * (3 - 2 * u);
+        const previous = angles.slice();
+        for (let i = 0; i < 6; i++) angles[i] = from[i] + (to[i] - from[i]) * s;
+        applyAngles();
+        syncReadouts();
+        for (let i = 0; i < 6; i++) {
+          if (Math.abs(angles[i] - previous[i]) > 0.02) touchJoint(i);
+        }
+        if (u >= 1) {
+          demoClock = 0;
+          demoIndex = (demoIndex + 1) % tour.length;
+        }
+      }
+      controls.update();
+      if (scaleRoot.visible) {
+        mount.updateMatrixWorld(true);
+        const upperMm = placeDim(upperLine, upperTag, pivots[1], pivots[2]);
+        const foreMm = placeDim(foreLine, foreTag, pivots[2], pivots[3]);
+        document.getElementById("lenUpper").textContent = Math.round(upperMm) + " mm";
+        document.getElementById("lenFore").textContent = Math.round(foreMm) + " mm";
+        rulerTag.quaternion.copy(camera.quaternion);
+        baseTag.quaternion.copy(camera.quaternion);
+      }
+      renderer.render(scene, camera);
+      if (!rawPanel.hidden) {
+        rawLabels.forEach((label) => label.quaternion.copy(rawCamera.quaternion));
+        rawControls.update();
+        rawRenderer.render(rawScene, rawCamera);
+      }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+
+    addEventListener("resize", resize);
+  </script>
+</body>
+</html>
