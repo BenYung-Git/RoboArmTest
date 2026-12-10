@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Zu 5 外觀預覽</title>
+  <title>Zu 5 Demo 外觀預覽</title>
   <style>
     :root {
       color-scheme: light;
@@ -55,11 +55,19 @@
       text-transform: uppercase;
       color: var(--accent);
     }
-    h1 {
-      margin: 4px 0 0;
-      font-size: 22px;
+    #armPick {
+      display: block;
+      width: 100%;
+      margin: 6px 0 0;
+      padding: 6px 8px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+      font: inherit;
+      font-size: 16px;
       font-weight: 620;
-      letter-spacing: -0.03em;
+      color: var(--ink);
+      cursor: pointer;
     }
     .spec { margin: 4px 0 14px; color: var(--muted); font-size: 12.5px; }
     .row { margin: 0 0 10px; }
@@ -203,20 +211,144 @@
     }
     #hint {
       position: absolute;
-      right: 16px;
+      right: 390px;
       bottom: 14px;
       margin: 0;
       color: #6f6a62;
       font-size: 12px;
     }
+    #device {
+      position: absolute;
+      top: 50%;
+      right: 18px;
+      transform: translateY(-50%);
+      width: 348px;
+      height: min(760px, calc(100% - 24px));
+      padding: 22px 16px 18px;
+      border-radius: 42px;
+      background:
+        linear-gradient(180deg, #3a465c 0%, #1a2130 18%, #10141c 50%, #0c1016 100%);
+      border: 2px solid #6d7e99;
+      box-shadow:
+        0 24px 50px rgba(16, 22, 32, 0.45),
+        inset 0 0 0 1px rgba(150, 230, 255, 0.28),
+        inset 0 0 24px rgba(0, 210, 200, 0.08);
+      z-index: 2;
+      overflow: hidden;
+    }
+    #device::before,
+    #device::after {
+      content: "";
+      position: absolute;
+      left: -5px;
+      width: 4px;
+      border-radius: 4px;
+      background: #8ea0b8;
+    }
+    #device::before { top: 118px; height: 54px; }
+    #device::after { top: 186px; height: 86px; }
+    .phone-cam {
+      width: 12px;
+      height: 12px;
+      margin: 0 auto 12px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #9af6ff, #12343a 55%, #05080c 70%);
+      box-shadow: 0 0 10px rgba(80, 230, 255, 0.7);
+    }
+    .phone-screen {
+      height: calc(100% - 24px);
+      display: flex;
+      flex-direction: column;
+      padding: 16px 14px 14px;
+      border-radius: 26px;
+      background:
+        linear-gradient(180deg, rgba(10, 28, 36, 0.2), transparent 28%),
+        repeating-linear-gradient(0deg, rgba(120, 255, 230, 0.04) 0 1px, transparent 1px 4px),
+        #07141a;
+      border: 1px solid #1d6d72;
+      box-shadow: inset 0 0 36px rgba(0, 220, 200, 0.12);
+      color: #c8fff4;
+    }
+    .phone-kicker {
+      margin: 0;
+      font-size: 11px;
+      letter-spacing: 0.22em;
+      color: #5ee7df;
+    }
+    #device label {
+      display: block;
+      margin-top: 14px;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      color: #8fd9d2;
+    }
+    #device input[type="text"] {
+      width: 100%;
+      margin: 6px 0 0;
+      padding: 9px 10px;
+      border: 1px solid #1f6c70;
+      border-radius: 10px;
+      background: #041014;
+      color: #e8fff9;
+      font: inherit;
+      font-size: 15px;
+    }
+    #deviceStatus {
+      margin: 18px 0 0;
+      min-height: 72px;
+      font-size: 28px;
+      font-weight: 680;
+      line-height: 1.2;
+      letter-spacing: 0.04em;
+      color: #f0c14a;
+    }
+    #deviceStatus.live { color: #5dffe8; }
+    #deviceStatus.danger { color: #ff5d73; }
+    .phone-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 16px;
+    }
+    #device button {
+      border-radius: 10px;
+      border: 1px solid #27c7be;
+      background: #08312e;
+      color: #e7fff8;
+      padding: 10px 8px;
+      font-size: 15px;
+    }
+    #device button:disabled {
+      color: #4d6663;
+      border-color: #1c3a38;
+      background: #0b1718;
+      cursor: default;
+    }
+    #deviceStop {
+      width: 100%;
+      margin-top: auto;
+      border-color: #ff4d67;
+      background: #3a1218;
+      color: #ffd5dc;
+      font-size: 16px;
+    }
+    #deviceStop:disabled { border-color: #4a3034; color: #6a5558; background: #1a1214; }
+    .phone-note {
+      margin: 10px 0 0;
+      color: #7f9c98;
+      font-size: 11.5px;
+      line-height: 1.45;
+    }
   </style>
 </head>
 <body>
-  <div id="loading">正在載入 Zu 5…</div>
+  <div id="loading">正在載入 Zu 5 Demo…</div>
   <div id="view">
   <aside id="panel" hidden>
     <p class="eyebrow">外觀預覽</p>
-    <h1>Zu 5</h1>
+    <select id="armPick" aria-label="機型">
+      <option value="demo" selected>Zu 5 Demo (Default)</option>
+    </select>
     <p class="spec">六軸協作臂 · 臂展 954 mm · 負載 5 kg · 自重 23 kg</p>
     <div id="sliders"></div>
     <div class="poses" id="poses"></div>
@@ -244,6 +376,22 @@
     </ul>
     <p id="reach"></p>
     <p class="note">手臂是官方網格的 1:1。大臂、小臂兩段是模型上實時量到的關節中心距，姿勢改變時長度不變，可直接拿尺對實機同一段。底座直徑和臂展是公開規格。鋁架與控制箱是示意，不能對實機。距離由法蘭端面中心量到底座軸。臂展一超過 954 mm，或手臂表面距鋼架少於 30 mm，就停在安全範圍內，數值不再往前，並顯示警告。</p>
+  </aside>
+  <aside id="device" aria-label="Device">
+    <div class="phone-cam" aria-hidden="true"></div>
+    <div class="phone-screen">
+      <p class="phone-kicker">CAB MONITOR</p>
+      <p id="deviceStatus">未連接</p>
+      <label>控制器 IP
+        <input id="deviceIp" type="text" inputmode="decimal" placeholder="192.168.1.100" autocomplete="off" />
+      </label>
+      <div class="phone-actions">
+        <button type="button" id="deviceConnect">聯接</button>
+        <button type="button" id="deviceDisconnect" disabled>中斷</button>
+      </div>
+      <button type="button" id="deviceStop" disabled>停止</button>
+      <p class="phone-note">中間螢幕顯示 CAB 連線。聯接後用左邊 J1–J6 搖控，速度 10°/s，放開即停。實機角度回到左邊。不代按上電或使能。</p>
+    </div>
   </aside>
   <p id="hint">拖曳旋轉 · 滾輪縮放</p>
   </div>
@@ -763,12 +911,17 @@
       });
     }
     function stopJog() {
+      if (window.deviceLinkedNow && window.deviceLinkedNow()) window.deviceRelease();
       if (jogIndex >= 0) releaseJoint(jogIndex);
       jogIndex = -1;
       jogDir = 0;
       jogTravel = 0;
     }
     function endJog() {
+      if (window.deviceLinkedNow && window.deviceLinkedNow()) {
+        window.deviceRelease();
+        return;
+      }
       if (jogIndex >= 0 && jogTravel < 0.2) {
         const index = jogIndex;
         const input = inputs[index];
@@ -783,6 +936,14 @@
     }
     function beginJog(index, direction, event) {
       if (event.button !== 0) return;
+      if (window.deviceLinkedNow && window.deviceLinkedNow()) {
+        event.preventDefault();
+        document.getElementById("demo").checked = false;
+        demoOn = false;
+        setActivePose("");
+        window.deviceHold(index, direction);
+        return;
+      }
       event.preventDefault();
       document.getElementById("demo").checked = false;
       demoOn = false;
@@ -796,6 +957,7 @@
       try { event.currentTarget.setPointerCapture(event.pointerId); } catch (error) { /* 按鈕未取得指標時仍以放開事件停止 */ }
     }
     function jogAngles(dt) {
+      if (window.deviceLinkedNow && window.deviceLinkedNow()) return;
       if (jogIndex < 0) return;
       const index = jogIndex;
       const input = inputs[index];
@@ -892,6 +1054,19 @@
     const tour = [POSES.lift.deg, POSES.reach.deg, POSES.fold.deg, [-24, 22, 96, -18, 55, 18]];
     const DEMO_BASE_SECONDS = 4;
     let demoOn = false;
+    window.applyDeviceJoints = (degrees) => {
+      if (!Array.isArray(degrees) || degrees.length < 6) return;
+      if (degrees.some((value) => typeof value !== "number" || Number.isNaN(value))) return;
+      if (demoOn) {
+        demoOn = false;
+        document.getElementById("demo").checked = false;
+      }
+      stopJog();
+      degrees.slice(0, 6).forEach((value, index) => { angles[index] = value; });
+      setActivePose("");
+      applyAngles();
+      paintReadout(measurePose());
+    };
     let demoIndex = 0;
     let demoProgress = 0;
     const DEMO_SPEED_MIN = 0.4;
@@ -1222,6 +1397,72 @@
     requestAnimationFrame(frame);
 
     addEventListener("resize", resize);
+  </script>
+  <script>
+    const deviceBridge = "http://127.0.0.1:8766";
+    const deviceStatus = document.getElementById("deviceStatus");
+    const deviceConnect = document.getElementById("deviceConnect");
+    const deviceDisconnect = document.getElementById("deviceDisconnect");
+    const deviceStop = document.getElementById("deviceStop");
+    let deviceLinked = false;
+    let deviceBusy = false;
+    let deviceJogJoint = -1;
+    let deviceChain = Promise.resolve();
+    window.deviceLinkedNow = () => deviceLinked;
+    window.deviceHold = (index, direction) => {
+      if (!deviceLinked) return;
+      deviceJogJoint = index;
+      deviceEnqueue(() => devicePost("/api/jog", { joint: index, direction: direction }));
+    };
+    window.deviceRelease = () => {
+      const joint = deviceJogJoint;
+      deviceJogJoint = -1;
+      if (!deviceLinked || joint < 0) return;
+      deviceEnqueue(() => devicePost("/api/stop", { joint: joint }));
+    };
+
+    function deviceEnqueue(task) {
+      deviceChain = deviceChain.then(task, task);
+      return deviceChain;
+    }
+    function devicePost(path, body) {
+      return fetch(deviceBridge + path, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify(body || {})
+      }).then((response) => response.json());
+    }
+    function paintDevice(state) {
+      deviceLinked = Boolean(state && state.connected);
+      deviceConnect.disabled = deviceLinked;
+      deviceDisconnect.disabled = !deviceLinked;
+      deviceStop.disabled = !deviceLinked;
+      deviceStatus.classList.toggle("danger", Boolean(state && state.fault));
+      deviceStatus.classList.toggle("live", deviceLinked && !(state && state.fault));
+      deviceStatus.textContent = state && state.message ? state.message : "未連接";
+      if (deviceLinked && state.joints && window.applyDeviceJoints) window.applyDeviceJoints(state.joints);
+    }
+    deviceConnect.addEventListener("click", () => {
+      deviceBusy = true;
+      deviceStatus.classList.remove("danger");
+      deviceStatus.textContent = "正在聯接…";
+      deviceEnqueue(() => devicePost("/api/connect", { ip: document.getElementById("deviceIp").value.trim() }))
+        .then((state) => { deviceBusy = false; if (state) paintDevice(state); })
+        .catch(() => { deviceBusy = false; paintDevice({ connected: false, fault: true, message: "聯接服務未開啟", joints: [] }); });
+    });
+    deviceDisconnect.addEventListener("click", () => {
+      deviceEnqueue(() => devicePost("/api/disconnect")).then((state) => { if (state) paintDevice(state); });
+    });
+    deviceStop.addEventListener("click", () => {
+      deviceEnqueue(() => devicePost("/api/stop", {}));
+    });
+    setInterval(() => {
+      if (deviceBusy) return;
+      fetch(deviceBridge + "/api/state")
+        .then((response) => response.json())
+        .then((state) => { if (!deviceBusy) paintDevice(state); })
+        .catch(() => { if (!deviceBusy) paintDevice({ connected: false, fault: true, message: "聯接服務未開啟", joints: [] }); });
+    }, 500);
   </script>
 </body>
 </html>
