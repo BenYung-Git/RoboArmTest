@@ -95,11 +95,88 @@
       font-size: 12.5px;
       margin: 2px 0 10px;
     }
+    .demo-toggle { margin-bottom: 4px; }
+    .demo-speed { margin: 0 0 10px 22px; }
+    .step-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .step-bar input[type="range"] {
+      flex: 1;
+      pointer-events: none;
+      -webkit-appearance: none;
+      appearance: none;
+      height: 16px;
+      background: transparent;
+      accent-color: #1c1b19;
+    }
+    .step-bar input[type="range"]:disabled {
+      opacity: 1;
+    }
+    .step-bar input[type="range"]::-webkit-slider-runnable-track {
+      height: 4px;
+      border-radius: 999px;
+      background: #1c1b19;
+    }
+    .step-bar input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      margin-top: -5px;
+      border: 2px solid #fff;
+      border-radius: 50%;
+      background: #1c1b19;
+    }
+    .step-bar input[type="range"]::-moz-range-track {
+      height: 4px;
+      border: 0;
+      border-radius: 999px;
+      background: #1c1b19;
+    }
+    .step-bar input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border: 2px solid #fff;
+      border-radius: 50%;
+      background: #1c1b19;
+    }
+    .step-bar button {
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      border-radius: 7px;
+      font-size: 16px;
+      line-height: 1;
+    }
+    .step-bar button:disabled {
+      color: #b7b1a8;
+      cursor: default;
+    }
+    .joint-bar input[type="range"] {
+      accent-color: #1657a8;
+    }
+    .joint-bar input[type="range"]::-webkit-slider-runnable-track {
+      background: #1657a8;
+    }
+    .joint-bar input[type="range"]::-webkit-slider-thumb {
+      background: #fff;
+      border-color: #1657a8;
+    }
+    .joint-bar input[type="range"]::-moz-range-track {
+      background: #1657a8;
+    }
+    .joint-bar input[type="range"]::-moz-range-thumb {
+      background: #fff;
+      border-color: #1657a8;
+    }
     #reach {
       margin: 0 0 8px;
       font-size: 12.5px;
       font-variant-numeric: tabular-nums;
     }
+    #reach.danger { color: var(--accent); font-weight: 650; }
     .scale-list {
       list-style: none;
       margin: 0 0 10px;
@@ -143,7 +220,18 @@
     <p class="spec">六軸協作臂 · 臂展 954 mm · 負載 5 kg · 自重 23 kg</p>
     <div id="sliders"></div>
     <div class="poses" id="poses"></div>
-    <label class="toggle"><input id="demo" type="checkbox" /> 緩慢演示</label>
+    <label class="toggle demo-toggle"><input id="demo" type="checkbox" /> 標準示範</label>
+    <div class="row demo-speed">
+      <div class="row-top">
+        <span>速度</span>
+        <span class="deg" id="demoSpeedReadout">0.4× · 10.0 秒</span>
+      </div>
+      <div class="step-bar">
+        <button type="button" id="demoSpeedDown" aria-label="減慢">−</button>
+        <input id="demoSpeed" type="range" min="0.4" max="2.5" step="0.1" value="0.4" disabled tabindex="-1" />
+        <button type="button" id="demoSpeedUp" aria-label="加快">+</button>
+      </div>
+    </div>
     <label class="toggle"><input id="scaleOn" type="checkbox" /> 顯示與實機同比例</label>
     <label class="toggle"><input id="rawOn" type="checkbox" /> 顯示原關節圖</label>
     <ul class="scale-list">
@@ -151,10 +239,11 @@
       <li><span>小臂 J3–J4</span><b id="lenFore">386 mm</b></li>
       <li><span>底座直徑</span><b>158 mm</b></li>
       <li><span>公開臂展</span><b>954 mm</b></li>
+      <li><span>鋼架預留</span><b>30 mm</b></li>
       <li><span>高度尺</span><b>500 mm</b></li>
     </ul>
     <p id="reach"></p>
-    <p class="note">手臂是官方網格的 1:1。大臂、小臂兩段是模型上實時量到的關節中心距，姿勢改變時長度不變，可直接拿尺對實機同一段。底座直徑和臂展是公開規格。鋁架與控制箱是示意，不能對實機。</p>
+    <p class="note">手臂是官方網格的 1:1。大臂、小臂兩段是模型上實時量到的關節中心距，姿勢改變時長度不變，可直接拿尺對實機同一段。底座直徑和臂展是公開規格。鋁架與控制箱是示意，不能對實機。距離由法蘭端面中心量到底座軸。臂展一超過 954 mm，或手臂表面距鋼架少於 30 mm，就停在安全範圍內，數值不再往前，並顯示警告。</p>
   </aside>
   <p id="hint">拖曳旋轉 · 滾輪縮放</p>
   </div>
@@ -255,14 +344,46 @@
     fill.position.set(-2.2, 1.8, -1.2);
     scene.add(fill);
 
+    const tileSize = 512;
     const tile = document.createElement("canvas");
-    tile.width = tile.height = 128;
+    tile.width = tile.height = tileSize;
     const tg = tile.getContext("2d");
-    tg.fillStyle = "#e3e0d8";
-    tg.fillRect(0, 0, 128, 128);
-    tg.strokeStyle = "#d3cfc6";
-    tg.lineWidth = 2;
-    tg.strokeRect(1, 1, 126, 126);
+    const speckle = tg.createImageData(tileSize, tileSize);
+    const pixels = speckle.data;
+    let speckleSeed = 0x6c8e9d21;
+    const speckleRnd = () => {
+      speckleSeed = (speckleSeed * 1664525 + 1013904223) >>> 0;
+      return speckleSeed / 4294967296;
+    };
+    const paintSpeckle = (x, y, shade) => {
+      if (x < 0 || y < 0 || x >= tileSize || y >= tileSize) return;
+      const index = (y * tileSize + x) * 4;
+      pixels[index] = shade;
+      pixels[index + 1] = shade - 1;
+      pixels[index + 2] = shade - 6;
+      pixels[index + 3] = 255;
+    };
+    for (let y = 0; y < tileSize; y += 1) {
+      for (let x = 0; x < tileSize; x += 1) {
+        const grain = speckleRnd();
+        const shade = grain < 0.22 ? 148 + speckleRnd() * 28 : 198 + speckleRnd() * 14;
+        paintSpeckle(x, y, shade);
+      }
+    }
+    for (let n = 0; n < 28000; n += 1) {
+      const x = Math.floor(speckleRnd() * tileSize);
+      const y = Math.floor(speckleRnd() * tileSize);
+      const shade = speckleRnd() > 0.62 ? 150 + speckleRnd() * 22 : 92 + speckleRnd() * 36;
+      const w = 1 + Math.floor(speckleRnd() * 3);
+      const h = 1 + Math.floor(speckleRnd() * 3);
+      for (let dy = 0; dy < h; dy += 1) {
+        for (let dx = 0; dx < w; dx += 1) paintSpeckle(x + dx, y + dy, shade);
+      }
+    }
+    tg.putImageData(speckle, 0, 0);
+    tg.strokeStyle = "#1c1b19";
+    tg.lineWidth = 10;
+    tg.strokeRect(5, 5, tileSize - 10, tileSize - 10);
     const floorTex = new THREE.CanvasTexture(tile);
     floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
     floorTex.repeat.set(14, 14);
@@ -291,12 +412,19 @@
     const stand = new THREE.Group();
     const span = 0.52;
     const postH = 0.64;
-    function box(w, h, d, x, y, z, mat) {
+    const frameBoxes = [];
+    function box(w, h, d, x, y, z, mat, plate) {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
       mesh.position.set(x, y, z);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       stand.add(mesh);
+      const obstacle = new THREE.Box3(
+        new THREE.Vector3(x - w / 2, y - h / 2, z - d / 2),
+        new THREE.Vector3(x + w / 2, y + h / 2, z + d / 2)
+      );
+      obstacle.plate = Boolean(plate);
+      frameBoxes.push(obstacle);
       return mesh;
     }
     for (const x of [-span / 2, span / 2]) {
@@ -309,7 +437,7 @@
       box(0.04, 0.04, span, span / 2, y, 0, alum);
     }
     const plateMat = new THREE.MeshStandardMaterial({ color: 0xcfd3d7, metalness: 0.55, roughness: 0.36 });
-    box(0.46, 0.012, 0.46, 0, 0.676, 0, plateMat);
+    box(0.46, 0.012, 0.46, 0, 0.676, 0, plateMat, true);
     const shelfMat = new THREE.MeshStandardMaterial({ color: 0xd8d4cc, roughness: 0.7, metalness: 0.08 });
     box(0.44, 0.008, 0.36, 0, 0.16, 0, shelfMat);
     const cabMat = new THREE.MeshStandardMaterial({ color: 0xe7e3db, roughness: 0.64, metalness: 0.04 });
@@ -434,7 +562,63 @@
       pivots.push(pivot);
     }
 
+    const REACH_LIMIT_MM = 954;
+    const FRAME_CLEARANCE_MM = 30;
+    const armProbes = [
+      { link: "Link1", from: [0, 0, -0.02], to: [0, 0, 0.06], radius: 0.058 },
+      { link: "Link2", from: [0.06, 0, -0.14], to: [0.38, 0, -0.14], radius: 0.075 },
+      { link: "Link3", from: [0.04, 0, 0], to: [0.34, 0, 0], radius: 0.05 },
+      { link: "Link4", from: [0, 0.01, 0], to: [0, -0.05, 0], radius: 0.044 },
+      { link: "Link5", from: [0, -0.02, 0], to: [0, 0.05, 0], radius: 0.042 },
+      { link: "Link6", from: [0, 0, -0.04], to: [0, 0, -0.0015], radius: 0.041 },
+    ];
+    const probePoint = new THREE.Vector3();
+    function pointBoxDistance(point, obstacle) {
+      const dx = Math.max(obstacle.min.x - point.x, 0, point.x - obstacle.max.x);
+      const dy = Math.max(obstacle.min.y - point.y, 0, point.y - obstacle.max.y);
+      const dz = Math.max(obstacle.min.z - point.z, 0, point.z - obstacle.max.z);
+      return Math.hypot(dx, dy, dz);
+    }
+    function frameGap() {
+      mount.updateMatrixWorld(true);
+      let gap = Infinity;
+      const steps = 7;
+      for (const probe of armProbes) {
+        const group = linkGroups[probe.link];
+        for (let step = 0; step < steps; step += 1) {
+          const t = step / (steps - 1);
+          probePoint.set(
+            probe.from[0] + (probe.to[0] - probe.from[0]) * t,
+            probe.from[1] + (probe.to[1] - probe.from[1]) * t,
+            probe.from[2] + (probe.to[2] - probe.from[2]) * t
+          );
+          group.localToWorld(probePoint);
+          for (const obstacle of frameBoxes) {
+            if (obstacle.plate && probePoint.y >= obstacle.max.y && Math.hypot(probePoint.x, probePoint.z) < 0.13) continue;
+            const dist = pointBoxDistance(probePoint, obstacle) - probe.radius;
+            if (dist < gap) gap = dist;
+          }
+        }
+      }
+      return gap;
+    }
+    const flangeCenter = new THREE.Group();
+    flangeCenter.position.set(0, 0, -0.0015);
+    linkGroups.Link6.add(flangeCenter);
+    const centerMat = new THREE.MeshBasicMaterial({ color: 0xf4f1ea, depthTest: false });
+    function addCenterBar(width, height) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.001), centerMat);
+      bar.position.z = 0.0014;
+      bar.renderOrder = 3;
+      flangeCenter.add(bar);
+    }
+    addCenterBar(0.016, 0.0022);
+    addCenterBar(0.0022, 0.016);
+
     const axisQuat = new THREE.Quaternion();
+    const reachBase = new THREE.Vector3();
+    const reachTip = new THREE.Vector3();
+    let safetyStop = null;
     function applyAngles() {
       JOINTS.forEach((joint, i) => {
         const rad = THREE.MathUtils.clamp(deg2rad(angles[i]), joint.lower, joint.upper);
@@ -443,12 +627,120 @@
         pivots[i].quaternion.copy(pivots[i].userData.rest).multiply(axisQuat);
       });
     }
+    function measurePose() {
+      applyAngles();
+      linkGroups.link0.getWorldPosition(reachBase);
+      flangeCenter.getWorldPosition(reachTip);
+      const reach = Math.hypot(reachTip.x - reachBase.x, reachTip.z - reachBase.z) * 1000;
+      const height = (reachTip.y - reachBase.y) * 1000;
+      const gapMm = frameGap() * 1000;
+      return {
+        reach,
+        height,
+        gapMm,
+        frameDanger: gapMm < FRAME_CLEARANCE_MM,
+        reachDanger: reach > REACH_LIMIT_MM,
+      };
+    }
+    function poseIsUnsafe(state) {
+      return state.frameDanger || state.reachDanger;
+    }
+    function paintReadout(state) {
+      angles.forEach((value, i) => {
+        const shown = Math.round(value * 10) / 10;
+        readouts[i].textContent = shown.toFixed(1) + "°";
+        inputs[i].value = String(value);
+        const min = Number(inputs[i].min);
+        const max = Number(inputs[i].max);
+        if (jointDown[i]) jointDown[i].disabled = value <= min + 0.05;
+        if (jointUp[i]) jointUp[i].disabled = value >= max - 0.05;
+      });
+      const reachEl = document.getElementById("reach");
+      const stopped = Boolean(safetyStop);
+      reachEl.classList.toggle("danger", stopped);
+      centerMat.color.setHex(stopped ? 0x9d2c2c : 0xf4f1ea);
+      let text = "法蘭中心距底座軸 " + Math.round(state.reach) + " / " + REACH_LIMIT_MM + " mm"
+        + " · 高度 " + Math.round(state.height) + " mm";
+      if (stopped) {
+        const reasons = [];
+        if (safetyStop.frame) reasons.push("距鋼架將少於 " + FRAME_CLEARANCE_MM + " mm");
+        if (safetyStop.reach) reasons.push("臂展將超過 " + REACH_LIMIT_MM + " mm");
+        text += " · 警告 · " + reasons.join(" · ") + "，停止移動";
+      }
+      reachEl.textContent = text;
+    }
+    function onSliderGrid(index, value, towardHigher) {
+      const min = Number(inputs[index].dataset.limitMin);
+      const step = 0.5;
+      const steps = (value - min) / step;
+      const count = towardHigher ? Math.floor(steps + 1e-6) : Math.ceil(steps - 1e-6);
+      return Math.round((min + count * step) * 1000) / 1000;
+    }
+    function acceptAngles(next) {
+      const previous = angles.slice();
+      if (next.every((value, i) => Math.abs(value - previous[i]) <= 1e-4)) return !safetyStop;
+      angles.splice(0, angles.length, ...next);
+      const state = measurePose();
+      if (!poseIsUnsafe(state)) {
+        safetyStop = null;
+        paintReadout(state);
+        restoreSliderLimits();
+        paintJointEnds();
+        return true;
+      }
+      const blocked = { frame: state.frameDanger, reach: state.reachDanger };
+      const changed = [];
+      for (let i = 0; i < 6; i += 1) {
+        if (Math.abs(next[i] - previous[i]) > 1e-4) changed.push(i);
+      }
+      let held = previous.slice();
+      if (changed.length === 1) {
+        const index = changed[0];
+        const dir = Math.sign(next[index] - previous[index]);
+        let lo = previous[index];
+        let hi = next[index];
+        let best = previous[index];
+        for (let n = 0; n < 16; n += 1) {
+          const mid = onSliderGrid(index, (lo + hi) / 2, dir > 0);
+          if ((mid - lo) * dir <= 0.001 || (hi - mid) * dir <= 0.001) break;
+          const candidate = previous.slice();
+          candidate[index] = mid;
+          angles.splice(0, angles.length, ...candidate);
+          if (poseIsUnsafe(measurePose())) hi = mid;
+          else {
+            lo = mid;
+            best = mid;
+          }
+        }
+        held = previous.slice();
+        held[index] = best;
+      }
+      angles.splice(0, angles.length, ...held);
+      const heldState = measurePose();
+      safetyStop = blocked;
+      paintReadout(heldState);
+      restoreSliderLimits();
+      if (changed.length === 1) {
+        const index = changed[0];
+        const input = inputs[index];
+        if (next[index] > angles[index]) input.max = String(angles[index]);
+        else if (next[index] < angles[index]) input.min = String(angles[index]);
+      }
+      paintJointEnds();
+      return false;
+    }
 
     const sliderRoot = document.getElementById("sliders");
     const readouts = [];
     const inputs = [];
+    const jointDown = [];
+    const jointUp = [];
     const jointHeld = Array(JOINTS.length).fill(false);
     const jointIdle = Array(JOINTS.length).fill(0);
+    const JOINT_DEG_PER_SEC = 20;
+    let jogIndex = -1;
+    let jogDir = 0;
+    let jogTravel = 0;
     let showJointStl = () => {};
     let hideJointStl = () => {};
     function touchJoint(i) {
@@ -461,6 +753,66 @@
       clearTimeout(jointIdle[i]);
       hideJointStl(i);
     }
+    function paintJointEnds() {
+      inputs.forEach((input, i) => {
+        const value = angles[i];
+        const min = Number(input.min);
+        const max = Number(input.max);
+        if (jointDown[i]) jointDown[i].disabled = value <= min + 0.05;
+        if (jointUp[i]) jointUp[i].disabled = value >= max - 0.05;
+      });
+    }
+    function stopJog() {
+      if (jogIndex >= 0) releaseJoint(jogIndex);
+      jogIndex = -1;
+      jogDir = 0;
+      jogTravel = 0;
+    }
+    function endJog() {
+      if (jogIndex >= 0 && jogTravel < 0.2) {
+        const index = jogIndex;
+        const input = inputs[index];
+        const speed = Number(demoSpeedInput.value) || DEMO_SPEED_MIN;
+        const next = angles.slice();
+        let target = angles[index] + jogDir * 5 * speed;
+        target = Math.min(Number(input.max), Math.max(Number(input.min), target));
+        next[index] = target;
+        acceptAngles(next);
+      }
+      stopJog();
+    }
+    function beginJog(index, direction, event) {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      document.getElementById("demo").checked = false;
+      demoOn = false;
+      setActivePose("");
+      stopJog();
+      jogIndex = index;
+      jogDir = direction;
+      jogTravel = 0;
+      jointHeld[index] = true;
+      showJointStl(index);
+      try { event.currentTarget.setPointerCapture(event.pointerId); } catch (error) { /* 按鈕未取得指標時仍以放開事件停止 */ }
+    }
+    function jogAngles(dt) {
+      if (jogIndex < 0) return;
+      const index = jogIndex;
+      const input = inputs[index];
+      const speed = Number(demoSpeedInput.value) || DEMO_SPEED_MIN;
+      const min = Number(input.min);
+      const max = Number(input.max);
+      const delta = jogDir * JOINT_DEG_PER_SEC * speed * dt;
+      jogTravel += Math.abs(delta);
+      let target = Math.min(max, Math.max(min, angles[index] + delta));
+      if (Math.abs(target - angles[index]) <= 1e-3) {
+        stopJog();
+        return;
+      }
+      const next = angles.slice();
+      next[index] = target;
+      if (!acceptAngles(next)) stopJog();
+    }
     JOINTS.forEach((joint, i) => {
       const row = document.createElement("div");
       row.className = "row";
@@ -471,47 +823,44 @@
       const deg = document.createElement("span");
       deg.className = "deg";
       top.append(name, deg);
+      const bar = document.createElement("div");
+      bar.className = "step-bar joint-bar";
+      const down = document.createElement("button");
+      down.type = "button";
+      down.textContent = "−";
+      down.setAttribute("aria-label", joint.id + " 減少");
+      const up = document.createElement("button");
+      up.type = "button";
+      up.textContent = "+";
+      up.setAttribute("aria-label", joint.id + " 增加");
       const input = document.createElement("input");
       input.type = "range";
       input.min = rad2deg(joint.lower).toFixed(1);
       input.max = rad2deg(joint.upper).toFixed(1);
-      input.step = "0.5";
-      input.addEventListener("pointerdown", (event) => {
-        jointHeld[i] = true;
-        showJointStl(i);
-        try { input.setPointerCapture(event.pointerId); } catch (error) { /* 滑桿未取得指標時仍以放開事件還原 */ }
-      });
-      input.addEventListener("pointerup", () => releaseJoint(i));
-      input.addEventListener("pointercancel", () => releaseJoint(i));
-      input.addEventListener("input", () => {
-        document.getElementById("demo").checked = false;
-        demoOn = false;
-        angles[i] = Number(input.value);
-        applyAngles();
-        syncReadouts();
-        setActivePose("");
-        touchJoint(i);
-      });
-      row.append(top, input);
+      input.dataset.limitMin = input.min;
+      input.dataset.limitMax = input.max;
+      input.disabled = true;
+      input.tabIndex = -1;
+      down.addEventListener("pointerdown", (event) => beginJog(i, -1, event));
+      up.addEventListener("pointerdown", (event) => beginJog(i, 1, event));
+      for (const button of [down, up]) {
+        button.addEventListener("pointerup", () => endJog());
+        button.addEventListener("pointercancel", () => stopJog());
+      }
+      bar.append(down, input, up);
+      row.append(top, bar);
       sliderRoot.append(row);
       readouts.push(deg);
       inputs.push(input);
+      jointDown.push(down);
+      jointUp.push(up);
     });
 
-    function syncReadouts() {
-      angles.forEach((value, i) => {
-        const shown = Math.round(value * 10) / 10;
-        readouts[i].textContent = shown.toFixed(1) + "°";
-        inputs[i].value = String(value);
+    function restoreSliderLimits() {
+      inputs.forEach((input) => {
+        input.min = input.dataset.limitMin;
+        input.max = input.dataset.limitMax;
       });
-      const base = new THREE.Vector3();
-      const tip = new THREE.Vector3();
-      linkGroups.link0.getWorldPosition(base);
-      linkGroups.Link6.getWorldPosition(tip);
-      const reach = Math.hypot(tip.x - base.x, tip.z - base.z) * 1000;
-      const height = (tip.y - base.y) * 1000;
-      document.getElementById("reach").textContent =
-        "末端距底座軸 " + Math.round(reach) + " mm · 高度 " + Math.round(height) + " mm";
     }
 
     const poseBox = document.getElementById("poses");
@@ -528,28 +877,52 @@
       button.dataset.pose = key;
       button.textContent = pose.name;
       button.addEventListener("click", () => {
+        stopJog();
         document.getElementById("demo").checked = false;
         demoOn = false;
-        pose.deg.forEach((value, i) => {
-          const changed = Math.abs(angles[i] - value) > 0.05;
-          angles[i] = value;
-          if (changed) touchJoint(i);
-        });
-        applyAngles();
-        syncReadouts();
+        const next = pose.deg.slice();
+        const changed = next.map((value, index) => Math.abs(angles[index] - value) > 0.05);
+        if (!acceptAngles(next)) return;
+        changed.forEach((did, index) => { if (did) touchJoint(index); });
         setActivePose(key);
       });
       poseBox.append(button);
     }
 
     const tour = [POSES.lift.deg, POSES.reach.deg, POSES.fold.deg, [-24, 22, 96, -18, 55, 18]];
+    const DEMO_BASE_SECONDS = 4;
     let demoOn = false;
     let demoIndex = 0;
-    let demoClock = 0;
+    let demoProgress = 0;
+    const DEMO_SPEED_MIN = 0.4;
+    const DEMO_SPEED_MAX = 2.5;
+    const DEMO_SPEED_STEP = 0.1;
+    const demoSpeedInput = document.getElementById("demoSpeed");
+    const demoSpeedDown = document.getElementById("demoSpeedDown");
+    const demoSpeedUp = document.getElementById("demoSpeedUp");
+    function paintDemoSpeed() {
+      const speed = Number(demoSpeedInput.value);
+      const seconds = DEMO_BASE_SECONDS / speed;
+      document.getElementById("demoSpeedReadout").textContent =
+        speed.toFixed(1) + "× · " + seconds.toFixed(1) + " 秒";
+      demoSpeedDown.disabled = speed <= DEMO_SPEED_MIN + 0.001;
+      demoSpeedUp.disabled = speed >= DEMO_SPEED_MAX - 0.001;
+    }
+    function stepDemoSpeed(direction) {
+      const next = Math.round((Number(demoSpeedInput.value) + direction * DEMO_SPEED_STEP) * 10) / 10;
+      demoSpeedInput.value = String(Math.min(DEMO_SPEED_MAX, Math.max(DEMO_SPEED_MIN, next)));
+      paintDemoSpeed();
+    }
+    demoSpeedDown.addEventListener("click", () => stepDemoSpeed(-1));
+    demoSpeedUp.addEventListener("click", () => stepDemoSpeed(1));
+    paintDemoSpeed();
     document.getElementById("demo").addEventListener("change", (event) => {
       demoOn = event.target.checked;
-      demoClock = 0;
-      if (demoOn) setActivePose("");
+      demoProgress = 0;
+      if (demoOn) {
+        stopJog();
+        setActivePose("");
+      }
     });
     document.getElementById("scaleOn").addEventListener("change", (event) => {
       scaleRoot.visible = event.target.checked;
@@ -580,7 +953,7 @@
       const name = JOINTS[index].child;
       const mesh = armMeshes[name];
       if (!mesh) return;
-      mesh.material.color.setHex(0xc8c8c8);
+      mesh.material.color.setHex(0x9a9a9a);
       mesh.material.metalness = 0.02;
       mesh.material.roughness = 0.82;
     };
@@ -596,7 +969,7 @@
     };
 
     applyAngles();
-    syncReadouts();
+    paintReadout(measurePose());
     setActivePose("lift");
 
     const rawFiles = [
@@ -670,6 +1043,49 @@
       polygonOffsetFactor: -4,
       polygonOffsetUnits: -4,
     });
+    const cabLabelCanvas = document.createElement("canvas");
+    cabLabelCanvas.width = 640;
+    cabLabelCanvas.height = 220;
+    const cabLabelCtx = cabLabelCanvas.getContext("2d");
+    cabLabelCtx.fillStyle = "#1657a8";
+    cabLabelCtx.font = "600 150px Microsoft JhengHei, PingFang TC, sans-serif";
+    cabLabelCtx.textAlign = "center";
+    cabLabelCtx.textBaseline = "middle";
+    cabLabelCtx.fillText("電控柜", 320, 116);
+    const cabLabelTexture = new THREE.CanvasTexture(cabLabelCanvas);
+    cabLabelTexture.colorSpace = THREE.SRGBColorSpace;
+    const cabLabelMaterial = new THREE.MeshBasicMaterial({
+      map: cabLabelTexture,
+      transparent: true,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+    });
+    function addCabinetFace(zSign) {
+      const logoSize = 0.07;
+      const textW = 0.18;
+      const textH = 0.07;
+      const gap = 0.014;
+      const rowY = 0.09;
+      const z = zSign * (0.1175 + 0.0018);
+      const groupW = logoSize + gap + textW;
+      const left = -groupW / 2;
+      const facing = zSign > 0 ? 1 : -1;
+      const iconX = facing * (left + logoSize / 2);
+      const textX = facing * (left + logoSize + gap + textW / 2);
+      const logo = new THREE.Mesh(new THREE.PlaneGeometry(logoSize, logoSize), logoMaterial);
+      logo.position.set(iconX, rowY, z);
+      if (zSign < 0) logo.rotation.y = Math.PI;
+      logo.renderOrder = 2;
+      cab.add(logo);
+      const label = new THREE.Mesh(new THREE.PlaneGeometry(textW, textH), cabLabelMaterial);
+      label.position.set(textX, rowY, z);
+      if (zSign < 0) label.rotation.y = Math.PI;
+      label.renderOrder = 2;
+      cab.add(label);
+    }
+    addCabinetFace(1);
+    addCabinetFace(-1);
     const faceLogos = [
       ["link0", -0.0009, -0.0006, 0.044, 0, 0, 1, 0.12],
       ["Link1", 0.0032, -0.0016, 0.0764, 0, 0, 1, 0.117],
@@ -761,24 +1177,28 @@
 
     const clock = new THREE.Clock();
     function frame() {
-      const dt = clock.getDelta();
+      const dt = Math.min(clock.getDelta(), 0.05);
+      jogAngles(dt);
       if (demoOn) {
-        demoClock += dt;
-        const duration = 3.4;
+        const speed = Number(demoSpeedInput.value);
+        demoProgress += dt / (DEMO_BASE_SECONDS / speed);
         const from = tour[demoIndex];
         const to = tour[(demoIndex + 1) % tour.length];
-        const u = Math.min(demoClock / duration, 1);
+        const u = Math.min(demoProgress, 1);
         const s = u * u * (3 - 2 * u);
         const previous = angles.slice();
-        for (let i = 0; i < 6; i++) angles[i] = from[i] + (to[i] - from[i]) * s;
-        applyAngles();
-        syncReadouts();
-        for (let i = 0; i < 6; i++) {
-          if (Math.abs(angles[i] - previous[i]) > 0.02) touchJoint(i);
-        }
-        if (u >= 1) {
-          demoClock = 0;
-          demoIndex = (demoIndex + 1) % tour.length;
+        const next = previous.map((_, i) => from[i] + (to[i] - from[i]) * s);
+        if (!acceptAngles(next)) {
+          demoOn = false;
+          document.getElementById("demo").checked = false;
+        } else {
+          for (let i = 0; i < 6; i++) {
+            if (Math.abs(angles[i] - previous[i]) > 0.02) touchJoint(i);
+          }
+          if (u >= 1) {
+            demoProgress = 0;
+            demoIndex = (demoIndex + 1) % tour.length;
+          }
         }
       }
       controls.update();
