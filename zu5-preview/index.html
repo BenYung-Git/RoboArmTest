@@ -324,6 +324,15 @@
     #device button.phone-tab.is-live svg {
       filter: drop-shadow(0 0 4px rgba(57, 255, 136, 0.65));
     }
+    .joint-readonly-note {
+      margin: 8px 0 0;
+      color: #f0c14a;
+      font-size: 13px;
+      letter-spacing: 0.04em;
+    }
+    .joint-readonly-note[hidden] {
+      display: none;
+    }
     #networkTab .network-tip {
       position: absolute;
       left: 50%;
@@ -399,10 +408,37 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    #device button.network-item.cab-item {
+      height: auto;
+      min-height: var(--network-row);
+      padding: 8px 10px;
+      line-height: 1.35;
+      white-space: normal;
+      overflow: visible;
+      text-overflow: clip;
+    }
+    #device button.network-item.cab-item .cab-line {
+      display: flex;
+      gap: 8px;
+      justify-content: space-between;
+      font-size: 12px;
+    }
+    #device button.network-item.cab-item .cab-line span:first-child {
+      color: #8fd9d2;
+      flex: 0 0 auto;
+    }
+    #device button.network-item.cab-item .cab-line span:last-child {
+      text-align: right;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     #device button.network-item.is-selected {
       background: #5dffe8;
       border-color: #5dffe8;
       color: #041014;
+    }
+    #device button.network-item.cab-item.is-selected .cab-line span:first-child {
+      color: #08312e;
     }
     #networkList .network-empty {
       margin: 0;
@@ -495,6 +531,7 @@
       <option value="demo" selected>Zu 5 Demo (Default)</option>
     </select>
     <p class="spec">六軸協作臂 · 臂展 954 mm · 負載 5 kg · 自重 23 kg</p>
+    <p id="jointReadOnlyNote" class="joint-readonly-note">只讀模式</p>
     <div id="sliders"></div>
     <div class="poses" id="poses"></div>
     <label class="toggle demo-toggle"><input id="demo" type="checkbox" /> 標準示範</label>
@@ -520,15 +557,15 @@
       <li><span>高度尺</span><b>500 mm</b></li>
     </ul>
     <p id="reach"></p>
-    <p class="note">手臂是官方網格的 1:1。大臂、小臂兩段是模型上實時量到的關節中心距，姿勢改變時長度不變，可直接拿尺對實機同一段。底座直徑和臂展是公開規格。鋁架與控制箱是示意，不能對實機。距離由法蘭端面中心量到底座軸。臂展一超過 954 mm，或手臂表面距鋼架少於 30 mm，就停在安全範圍內，數值不再往前，並顯示警告。</p>
+    <p class="note">手臂是官方網格的 1:1。大臂、小臂兩段是模型上實時量到的關節中心距，姿勢改變時長度不變，可直接拿尺對實機同一段。底座直徑和臂展是公開規格。鋁架與電控柜是示意，不能對實機。距離由法蘭端面中心量到底座軸。臂展一超過 954 mm，或手臂表面距鋼架少於 30 mm，就停在安全範圍內，數值不再往前，並顯示警告。</p>
   </aside>
   <aside id="device" aria-label="Device">
     <div class="phone-cam" aria-hidden="true"></div>
     <div class="phone-screen">
-      <p class="phone-kicker">電控箱連接器</p>
-      <div class="phone-tabs" aria-label="電控箱分頁">
+      <p class="phone-kicker">電控柜連接器</p>
+      <div class="phone-tabs" aria-label="電控柜分頁">
         <button type="button" id="networkTab" class="phone-tab"><span class="network-tip" id="networkTip" hidden></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 11.4a8.2 8.2 0 0 1 11.6 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M4.5 14a5 5 0 0 1 6.6 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="7.8" cy="17" r="1.15" fill="currentColor"/><text class="network-unknown" x="16.2" y="17.4" fill="currentColor" font-size="12" font-weight="700" text-anchor="middle">?</text></svg>網絡</button>
-        <p class="phone-tab"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="9" y="6" width="6" height="4" rx="0.6" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="10.2" cy="13.8" r="0.8" fill="currentColor"/><circle cx="13.8" cy="13.8" r="0.8" fill="currentColor"/><path d="M12 18v2.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>控制器</p>
+        <button type="button" id="cabinetTab" class="phone-tab"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v19" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="14.2" y="10.2" width="1.6" height="3.6" rx="0.5" fill="currentColor"/><path d="M7.2 6.2h2.8M7.2 9h2.8M7.2 11.8h2.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M6.2 21.5v1.2M17.8 21.5v1.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>電控柜</button>
         <p class="phone-tab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M7.2 7a7 7 0 1 0 9.6 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>電源</p>
         <p class="phone-tab"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16" cy="12" r="2.2" fill="currentColor"/></svg>使能</p>
       </div>
@@ -541,7 +578,7 @@
       <div class="phone-actions">
         <button type="button" id="deviceConnect" hidden>連接</button>
         <button type="button" id="deviceStop" hidden>中斷</button>
-        <button type="button" id="deviceDisconnect" hidden>關閉</button>
+        <button type="button" id="deviceDisconnect" hidden>離開</button>
       </div>
     </div>
   </aside>
@@ -1054,7 +1091,15 @@
       hideJointStl(i);
     }
     function paintJointEnds() {
+      const readOnly = Boolean(window.deviceReadOnlyNow && window.deviceReadOnlyNow());
       inputs.forEach((input, i) => {
+        input.disabled = true;
+        input.tabIndex = -1;
+        if (readOnly) {
+          if (jointDown[i]) jointDown[i].disabled = true;
+          if (jointUp[i]) jointUp[i].disabled = true;
+          return;
+        }
         const value = angles[i];
         const min = Number(input.min);
         const max = Number(input.max);
@@ -1088,6 +1133,10 @@
     }
     function beginJog(index, direction, event) {
       if (event.button !== 0) return;
+      if (window.deviceReadOnlyNow && window.deviceReadOnlyNow()) {
+        event.preventDefault();
+        return;
+      }
       if (window.deviceLinkedNow && window.deviceLinkedNow()) {
         event.preventDefault();
         document.getElementById("demo").checked = false;
@@ -1550,6 +1599,7 @@
 
     addEventListener("resize", resize);
   </script>
+  <script src="arm_pick_logic.js"></script>
   <script>
     const deviceBridge = "http://127.0.0.1:8766";
     const deviceStatus = document.getElementById("deviceStatus");
@@ -1557,31 +1607,40 @@
     const deviceDisconnect = document.getElementById("deviceDisconnect");
     const deviceStop = document.getElementById("deviceStop");
     const networkTab = document.getElementById("networkTab");
+    const cabinetTab = document.getElementById("cabinetTab");
+    const armPick = document.getElementById("armPick");
     const networkUnknown = networkTab.querySelector(".network-unknown");
     const networkTip = document.getElementById("networkTip");
     const networkPanel = document.getElementById("networkPanel");
     const networkHeading = document.getElementById("networkHeading");
     const networkList = document.getElementById("networkList");
     const networkName = document.getElementById("networkName");
+    const jointReadOnlyNote = document.getElementById("jointReadOnlyNote");
     let selectedNetwork = null;
     let selectedWifiName = "";
+    let selectedCabIp = "";
+    let linkedCabIp = "";
+    let networkMode = "wifi";
     let wifiConnected = false;
     let wifiConnectedName = "";
     let wifiCabIp = "";
     let deviceLinked = false;
+    let deviceReadOnly = true;
+    let armPickRecords = [];
     let deviceBusy = false;
     let deviceJogJoint = -1;
     let deviceChain = Promise.resolve();
     window.deviceLinkedNow = () => deviceLinked;
+    window.deviceReadOnlyNow = () => deviceReadOnly;
     window.deviceHold = (index, direction) => {
-      if (!deviceLinked) return;
+      if (!deviceLinked || deviceReadOnly) return;
       deviceJogJoint = index;
       deviceEnqueue(() => devicePost("/api/jog", { joint: index, direction: direction }));
     };
     window.deviceRelease = () => {
       const joint = deviceJogJoint;
       deviceJogJoint = -1;
-      if (!deviceLinked || joint < 0) return;
+      if (!deviceLinked || deviceReadOnly || joint < 0) return;
       deviceEnqueue(() => devicePost("/api/stop", { joint: joint }));
     };
 
@@ -1611,15 +1670,78 @@
         networkTab.removeAttribute("title");
       }
     }
+    function syncArmPickDom() {
+      if (!armPick || !window.ArmPickLogic) return;
+      var keep = armPick.value;
+      var demo = document.createElement("option");
+      demo.value = "demo";
+      demo.textContent = "Zu 5 Demo (Default)";
+      armPick.replaceChildren(demo);
+      armPickRecords.forEach(function (item) {
+        var option = document.createElement("option");
+        option.value = item.value;
+        option.textContent = item.label;
+        option.dataset.cabIp = item.ip || "";
+        armPick.appendChild(option);
+      });
+      if (keep && Array.prototype.some.call(armPick.options, function (node) { return node.value === keep; })) {
+        armPick.value = keep;
+      } else {
+        armPick.value = "demo";
+      }
+    }
+    function selectArmPickDemo() {
+      if (!armPick) return;
+      armPick.value = "demo";
+    }
+    function addArmPickCab(ssid, ip) {
+      if (!window.ArmPickLogic) return null;
+      var result = window.ArmPickLogic.upsertCabRecord(armPickRecords, ssid, ip);
+      armPickRecords = result.records;
+      syncArmPickDom();
+      if (result.value) armPick.value = result.value;
+      return result;
+    }
+    function removeArmPickCab(ip) {
+      if (!window.ArmPickLogic) return;
+      var result = window.ArmPickLogic.removeCabRecord(armPickRecords, ip);
+      armPickRecords = result.records;
+      syncArmPickDom();
+      selectArmPickDemo();
+      return result;
+    }
+    armPick.addEventListener("change", function () {
+      // Display-only: switching items must not call any bridge API.
+    });
+    function paintCabinetIcon() {
+      cabinetTab.classList.toggle("is-live", deviceLinked);
+    }
+    function applyJointReadOnly() {
+      if (jointReadOnlyNote) jointReadOnlyNote.hidden = !deviceReadOnly;
+      if (typeof paintJointEnds === "function") paintJointEnds();
+    }
+    function formatConnectError(state) {
+      const code = state && state.errorCode != null && String(state.errorCode) !== ""
+        ? String(state.errorCode)
+        : "";
+      const msg = state && state.errorMsg
+        ? String(state.errorMsg)
+        : (state && state.message ? String(state.message) : "連線失敗");
+      if (code) return "errorCode " + code + " · errorMsg " + msg;
+      return "errorMsg " + msg;
+    }
     function paintDevice(state) {
       deviceLinked = Boolean(state && state.connected);
+      deviceReadOnly = !(state && state.read_only === false);
       deviceStatus.classList.toggle("danger", Boolean(state && state.fault));
       deviceStatus.classList.toggle("live", deviceLinked && !(state && state.fault));
       const statusText = state && state.message && state.message !== "未連接" ? state.message : "";
-      if (!(wifiConnected && !deviceLinked)) {
+      if (!(wifiConnected && !deviceLinked) && !deviceBusy) {
         deviceStatus.textContent = deviceLinked && !(state && state.fault) ? "" : statusText;
       }
       paintWifiIcon();
+      paintCabinetIcon();
+      applyJointReadOnly();
       if (deviceLinked && state.joints && window.applyDeviceJoints) window.applyDeviceJoints(state.joints);
     }
     function showSelectActions(show) {
@@ -1640,19 +1762,11 @@
       networkName.hidden = true;
       networkName.textContent = "";
       selectedWifiName = "";
+      selectedCabIp = "";
       showSelectActions(false);
       deviceStatus.classList.remove("danger");
       deviceStatus.classList.remove("live");
       deviceStatus.textContent = "";
-    }
-    function showConnectedNetworkUi() {
-      networkPanel.hidden = false;
-      networkHeading.hidden = true;
-      networkList.hidden = true;
-      networkList.replaceChildren();
-      networkName.hidden = false;
-      networkName.textContent = wifiConnectedName;
-      showConnectedActions(true);
     }
     function showNetworkButtons(show) {
       showSelectActions(show);
@@ -1665,13 +1779,22 @@
         node.classList.remove("is-selected");
       });
       button.classList.add("is-selected");
-      selectedWifiName = button.textContent || "";
+      if (networkMode === "cab") {
+        selectedCabIp = button.getAttribute("data-ip") || "";
+        selectedWifiName = "";
+        if (deviceLinked) showConnectedActions(true);
+        else showSelectActions(true);
+      } else {
+        selectedWifiName = button.textContent || "";
+        selectedCabIp = "";
+        showNetworkButtons(true);
+      }
       button.scrollIntoView({ block: "nearest" });
-      showNetworkButtons(true);
     }
     function renderWifi(items, message) {
       networkList.replaceChildren();
       showNetworkButtons(false);
+      selectedCabIp = "";
       if (!items.length) {
         const row = document.createElement("li");
         row.className = "network-empty";
@@ -1701,7 +1824,54 @@
         networkList.appendChild(row);
       });
     }
+    function renderCabs(items, message) {
+      networkList.replaceChildren();
+      selectedCabIp = "";
+      if (!deviceLinked) showSelectActions(false);
+      if (!items.length) {
+        const row = document.createElement("li");
+        row.className = "network-empty";
+        row.textContent = message || "沒有掃到電控柜";
+        networkList.appendChild(row);
+        return;
+      }
+      items.forEach(function (item) {
+        const row = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "network-item cab-item";
+        var ip = item && item.ip != null ? String(item.ip) : "";
+        button.setAttribute("data-ip", ip);
+        var fields = [
+          ["機器人ID", item && item.robot_id ? String(item.robot_id) : "—"],
+          ["機器人名稱", item && item.robot_name ? String(item.robot_name) : "—"],
+          ["機器人IP", ip || "—"],
+          ["控制器版本", item && item.version ? String(item.version) : "—"],
+          ["狀態", item && item.status ? String(item.status) : "未連接"]
+        ];
+        if (item && item.version_raw) {
+          fields.push(["get_version", String(item.version_raw)]);
+        }
+        fields.forEach(function (pair) {
+          var line = document.createElement("span");
+          line.className = "cab-line";
+          var key = document.createElement("span");
+          key.textContent = pair[0];
+          var value = document.createElement("span");
+          value.textContent = pair[1];
+          line.appendChild(key);
+          line.appendChild(value);
+          button.appendChild(line);
+        });
+        button.addEventListener("click", () => {
+          selectNetworkItem(button);
+        });
+        row.appendChild(button);
+        networkList.appendChild(row);
+      });
+    }
     function showNetworkChoices() {
+      networkMode = "wifi";
       networkPanel.hidden = false;
       networkHeading.hidden = false;
       networkList.hidden = false;
@@ -1718,9 +1888,51 @@
           renderWifi([], "掃描失敗");
         });
     }
+    function showWifiConnectedActions() {
+      networkMode = "wifi";
+      networkPanel.hidden = true;
+      networkHeading.hidden = false;
+      networkList.hidden = false;
+      networkList.replaceChildren();
+      networkName.hidden = true;
+      selectedWifiName = "";
+      selectedCabIp = "";
+      showConnectedActions(true);
+    }
+    function showCabChoices() {
+      networkMode = "cab";
+      networkPanel.hidden = false;
+      networkHeading.hidden = false;
+      networkList.hidden = false;
+      networkName.hidden = true;
+      selectedWifiName = "";
+      selectedCabIp = "";
+      if (deviceLinked) showConnectedActions(true);
+      else showSelectActions(false);
+      renderCabs([], "正在掃描…");
+      if (deviceLinked) showConnectedActions(true);
+      else showSelectActions(false);
+      fetch(deviceBridge + "/api/cabinets")
+        .then(function (response) { return response.json(); })
+        .then(function (body) {
+          const items = (body && body.cabinets) || [];
+          renderCabs(items, items.length ? "" : "沒有掃到電控柜");
+          if (deviceLinked) showConnectedActions(true);
+          else showSelectActions(false);
+        })
+        .catch(function () {
+          renderCabs([], "掃描失敗");
+          if (deviceLinked) showConnectedActions(true);
+          else showSelectActions(false);
+        });
+    }
     networkTab.addEventListener("click", () => {
       if (wifiConnected && wifiConnectedName) {
-        showConnectedNetworkUi();
+        if (networkMode === "wifi" && networkPanel.hidden && !deviceStop.hidden) {
+          resetNetworkUi();
+          return;
+        }
+        showWifiConnectedActions();
         return;
       }
       if (!networkPanel.hidden) {
@@ -1728,6 +1940,27 @@
         return;
       }
       showNetworkChoices();
+    });
+    cabinetTab.addEventListener("click", () => {
+      if (!wifiConnected) {
+        resetNetworkUi();
+        deviceStatus.classList.add("danger");
+        deviceStatus.textContent = "請先連接網絡";
+        return;
+      }
+      if (deviceLinked) {
+        if (!networkPanel.hidden && networkMode === "cab" && !deviceStop.hidden) {
+          resetNetworkUi();
+          return;
+        }
+        showCabChoices();
+        return;
+      }
+      if (!networkPanel.hidden && networkMode === "cab") {
+        resetNetworkUi();
+        return;
+      }
+      showCabChoices();
     });
     document.addEventListener("keydown", (event) => {
       if (networkPanel.hidden || networkList.hidden) return;
@@ -1747,6 +1980,42 @@
       selectNetworkItem(items[next]);
     });
     deviceConnect.addEventListener("click", () => {
+      if (networkMode === "cab") {
+        if (!selectedCabIp || deviceLinked) return;
+        deviceBusy = true;
+        deviceStatus.classList.remove("danger");
+        deviceStatus.classList.remove("live");
+        deviceStatus.textContent = "正在連接…";
+        deviceEnqueue(() => devicePost("/api/connect", { ip: selectedCabIp }))
+          .then(function (state) {
+            deviceBusy = false;
+            if (state && state.connected) {
+              var linkedIp = (state.ip && String(state.ip)) || selectedCabIp;
+              selectedNetwork = { name: wifiConnectedName, ip: linkedIp };
+              linkedCabIp = linkedIp;
+              addArmPickCab(wifiConnectedName || "", linkedIp);
+              paintDevice(state);
+              resetNetworkUi();
+              return;
+            }
+            paintCabinetIcon();
+            applyJointReadOnly();
+            deviceStatus.classList.add("danger");
+            deviceStatus.textContent = formatConnectError(state || {});
+            showSelectActions(true);
+          })
+          .catch(function () {
+            deviceBusy = false;
+            paintCabinetIcon();
+            deviceStatus.classList.add("danger");
+            deviceStatus.textContent = formatConnectError({
+              errorCode: "",
+              errorMsg: "聯接服務未開啟"
+            });
+            showSelectActions(true);
+          });
+        return;
+      }
       if (!selectedWifiName) return;
       deviceBusy = true;
       deviceStatus.classList.remove("danger");
@@ -1789,6 +2058,33 @@
       deviceStatus.classList.remove("danger");
       deviceStatus.classList.remove("live");
       deviceStatus.textContent = "正在中斷…";
+      if (deviceLinked) {
+        var removeIp = linkedCabIp || selectedCabIp;
+        deviceEnqueue(() => devicePost("/api/disconnect"))
+          .then(function (state) {
+            deviceBusy = false;
+            selectedNetwork = null;
+            selectedCabIp = "";
+            if (state && state.connected) {
+              if (state) paintDevice(state);
+              return;
+            }
+            if (state) paintDevice(state);
+            else {
+              deviceLinked = false;
+              paintCabinetIcon();
+            }
+            removeArmPickCab(removeIp);
+            linkedCabIp = "";
+            showCabChoices();
+          })
+          .catch(function () {
+            deviceBusy = false;
+            deviceStatus.classList.add("danger");
+            deviceStatus.textContent = "聯接服務未開啟";
+          });
+        return;
+      }
       deviceEnqueue(() => devicePost("/api/wifi/disconnect"))
         .then(function (body) {
           deviceBusy = false;
@@ -1797,19 +2093,18 @@
             wifiConnectedName = "";
             wifiCabIp = "";
             selectedNetwork = null;
+            selectedCabIp = "";
             paintWifiIcon();
             resetNetworkUi();
             return;
           }
           deviceStatus.classList.add("danger");
           deviceStatus.textContent = (body && body.message) || "中斷失敗";
-          if (wifiConnected) showConnectedActions(true);
         })
         .catch(function () {
           deviceBusy = false;
           deviceStatus.classList.add("danger");
           deviceStatus.textContent = "聯接服務未開啟";
-          if (wifiConnected) showConnectedActions(true);
         });
     });
     function syncWifiCurrent() {
@@ -1830,6 +2125,7 @@
         })
         .catch(function () {});
     }
+    applyJointReadOnly();
     syncWifiCurrent();
     setInterval(syncWifiCurrent, 4000);
     setInterval(() => {
@@ -1837,7 +2133,7 @@
       fetch(deviceBridge + "/api/state")
         .then((response) => response.json())
         .then((state) => { if (!deviceBusy) paintDevice(state); })
-        .catch(() => { if (!deviceBusy) paintDevice({ connected: false, fault: true, message: "聯接服務未開啟", joints: [] }); });
+        .catch(() => { if (!deviceBusy) paintDevice({ connected: false, fault: true, message: "聯接服務未開啟", joints: [], read_only: true }); });
     }, 500);
   </script>
 </body>

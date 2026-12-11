@@ -253,6 +253,203 @@ def wifi_disconnect():
         return {"ok": False, "connected": False, "name": "", "message": str(error)}
 
 
+def _wifi_local_ipv4():
+    try:
+        completed = subprocess.run(
+            [
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                "(Get-NetIPAddress -InterfaceAlias 'Wi-Fi' -AddressFamily IPv4 "
+                "-ErrorAction SilentlyContinue | Select-Object -First 1).IPAddress",
+            ],
+            capture_output=True,
+            timeout=8,
+            check=False,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    value = _decode_netsh(completed.stdout).strip()
+    if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", value):
+        return value
+    return ""
+
+
+def _arp_ipv4s():
+    try:
+        completed = subprocess.run(
+            ["arp", "-a"],
+            capture_output=True,
+            timeout=8,
+            check=False,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    text = _decode_netsh(completed.stdout)
+    found = []
+    for match in re.finditer(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b", text):
+        ip = match.group(1)
+        if ip not in found:
+            found.append(ip)
+    return found
+
+
+def _cabinet_status(ip):
+    try:
+        linked = ROBOT.command is not None and ROBOT.ip == ip
+    except NameError:
+        linked = False
+    return "已連接" if linked else "未連接"
+
+
+def _port_open(ip, port=COMMAND_PORT, timeout=0.25):
+    sock = socket.socket()
+    sock.settimeout(timeout)
+    try:
+        sock.connect((ip, port))
+        return True
+    except OSError:
+        return False
+    finally:
+        try:
+            sock.close()
+        except OSError:
+            pass
+
+
+def _first_text(reply, *keys):
+    for key in keys:
+        value = reply.get(key)
+        if value is None:
+            continue
+        text = str(value).strip()
+        if text:
+            return text
+    return ""
+
+
+def _query_cabinet_info(ip, timeout=1.2):
+    sock = socket.socket()
+    sock.settimeout(timeout)
+    try:
+        sock.connect((ip, COMMAND_PORT))
+        payload = json.dumps({"cmdName": "get_version"}, separators=(",", ":")).encode("utf-8")
+        sock.sendall(payload)
+        buffer = b""
+        reply = None
+        while True:
+            raw, buffer = take_json(buffer)
+            if raw is not None:
+                raw_text = raw.decode("utf-8")
+                print("get_version raw %s %s" % (ip, raw_text), flush=True)
+                reply = json.loads(raw_text)
+                break
+            chunk = sock.recv(65536)
+            if not chunk:
+                break
+            buffer += chunk
+    except (OSError, json.JSONDecodeError):
+        return None
+    finally:
+        try:
+            sock.close()
+        except OSError:
+            pass
+    info = {
+        "name": "電控柜",
+        "ip": ip,
+        "robot_id": "",
+        "robot_name": "",
+        "version": "",
+        "version_raw": "",
+        "status": _cabinet_status(ip),
+    }
+    if reply is not None:
+        info["version_raw"] = json.dumps(reply, ensure_ascii=False, separators=(",", ":"))
+    if not reply or str(reply.get("errorCode", "1")) != "0":
+        return info
+    info["robot_id"] = _first_text(reply, "robot_id", "robotId", "serial", "serial_number", "sn")
+    info["robot_name"] = _first_text(reply, "robot_name", "robotName", "name")
+    info["version"] = _first_text(reply, "version", "controller_version", "controllerVersion")
+    return info
+
+
+def cabinets_nearby():
+    current = wifi_current()
+    if not current.get("connected"):
+        return {"ok": False, "cabinets": [], "message": "尚未連上 Wi-Fi"}
+    local_ip = _wifi_local_ipv4()
+    gateway = current.get("cab_ip") or _wifi_gateway_ip()
+    prefix = ""
+    if local_ip:
+        parts = local_ip.split(".")
+        if len(parts) == 4:
+            prefix = ".".join(parts[:3]) + "."
+    candidates = []
+    for ip in (gateway,):
+        if ip and ip not in candidates:
+            candidates.append(ip)
+    for ip in _arp_ipv4s():
+        if prefix and not ip.startswith(prefix):
+            continue
+        if ip == local_ip or ip.endswith(".255") or ip.endswith(".0"):
+            continue
+        if ip not in candidates:
+            candidates.append(ip)
+    if prefix:
+        for suffix in range(1, 255):
+            ip = prefix + str(suffix)
+            if ip == local_ip or ip in candidates:
+                continue
+            candidates.append(ip)
+    open_ips = []
+    open_lock = threading.Lock()
+
+    def probe_open(ip):
+        if not _port_open(ip):
+            return
+        with open_lock:
+            open_ips.append(ip)
+
+    open_workers = []
+    for ip in candidates:
+        worker = threading.Thread(target=probe_open, args=(ip,), daemon=True)
+        open_workers.append(worker)
+        worker.start()
+    for worker in open_workers:
+        worker.join(timeout=2.5)
+    found = []
+    lock = threading.Lock()
+
+    def check(ip):
+        info = _query_cabinet_info(ip)
+        if not info:
+            return
+        with lock:
+            found.append(info)
+
+    workers = []
+    for ip in open_ips:
+        worker = threading.Thread(target=check, args=(ip,), daemon=True)
+        workers.append(worker)
+        worker.start()
+    for worker in workers:
+        worker.join(timeout=3.5)
+    found.sort(key=lambda item: tuple(int(part) for part in item["ip"].split(".")))
+    if not found and gateway:
+        found.append({
+            "name": "電控柜",
+            "ip": gateway,
+            "robot_id": "",
+            "robot_name": "",
+            "version": "",
+            "status": _cabinet_status(gateway),
+        })
+    return {"ok": True, "cabinets": found, "message": ""}
+
+
 def take_json(buffer):
     start = buffer.find(b"{")
     if start < 0:
@@ -289,6 +486,8 @@ class RobotLink:
         self.ip = ""
         self.message = "未連接"
         self.fault = False
+        self.error_code = ""
+        self.error_msg = ""
         self.joints = [None] * 6
         self.powered = None
         self.enabled = None
@@ -302,6 +501,9 @@ class RobotLink:
                 "fault": self.fault,
                 "ip": self.ip,
                 "message": self.message,
+                "errorCode": self.error_code,
+                "errorMsg": self.error_msg,
+                "read_only": True,
                 "joints": self.joints[:],
                 "powered": self.powered,
                 "enabled": self.enabled,
@@ -325,6 +527,9 @@ class RobotLink:
         self.estop = None
         self.message = message
         self.fault = fault
+        if not fault:
+            self.error_code = ""
+            self.error_msg = ""
 
     def connect(self, ip_text):
         try:
@@ -333,10 +538,14 @@ class RobotLink:
             with self.lock:
                 self.message = "IP 不正確"
                 self.fault = True
+                self.error_code = ""
+                self.error_msg = "IP 不正確"
             return self.snapshot()
         with self.lock:
             if self.command is not None:
                 self.close_all("未連接", False)
+            self.error_code = ""
+            self.error_msg = ""
             command = socket.socket()
             command.settimeout(2)
             try:
@@ -353,18 +562,28 @@ class RobotLink:
                 self.ip = ""
                 self.message = "連不上控制器 " + ip
                 self.fault = True
+                self.error_code = ""
+                self.error_msg = str(error)
                 return self.snapshot()
             if not reply or str(reply.get("errorCode", "1")) != "0":
                 detail = ""
+                code = ""
                 if reply:
-                    detail = reply.get("errorMsg") or str(reply.get("errorCode"))
+                    code = str(reply.get("errorCode", ""))
+                    detail = reply.get("errorMsg") or code
+                self.error_code = code
+                self.error_msg = str(reply.get("errorMsg", "")) if reply else ""
                 self.close_all("控制器拒絕讀取角度" + (("：" + detail) if detail else ""), True)
+                self.error_code = code
+                self.error_msg = str(reply.get("errorMsg", "")) if reply else ""
                 return self.snapshot()
             joints = reply.get("joint_pos") or reply.get("position")
             if isinstance(joints, list) and len(joints) >= 6:
                 self.joints = [float(value) for value in joints[:6]]
             self.message = "已聯接 " + ip
             self.fault = False
+            self.error_code = "0"
+            self.error_msg = ""
             self.open_status(ip)
         return self.snapshot()
 
@@ -528,6 +747,8 @@ class Handler(BaseHTTPRequestHandler):
             self.end_json(wifi_networks())
         elif path == "/api/wifi/current":
             self.end_json(wifi_current())
+        elif path == "/api/cabinets":
+            self.end_json(cabinets_nearby())
         else:
             self.end_json({"message": "找不到"}, 404)
 
