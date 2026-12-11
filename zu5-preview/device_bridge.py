@@ -1,15 +1,256 @@
 """本機聯接服務。只聽 127.0.0.1:8766，由 Device 面板呼叫。"""
+import ctypes
 import json
+import re
 import socket
+import subprocess
+import tempfile
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import IPv4Address
+from pathlib import Path
+from xml.sax.saxutils import escape
 
 HOST = "127.0.0.1"
 PORT = 8766
 COMMAND_PORT = 10001
 STATUS_PORT = 10000
 JOG_SPEED = 10
+_SSID_LINE = re.compile(r"^SSID\s+\d+\s*:\s*(.*)$")
+_AUTH_LINE = re.compile(r"^Authentication\s*:\s*(.*)$", re.IGNORECASE)
+_ENCRYPT_LINE = re.compile(r"^Encryption\s*:\s*(.*)$", re.IGNORECASE)
+_INTERFACE_SSID = re.compile(r"^SSID\s*:\s*(.*)$", re.IGNORECASE)
+_INTERFACE_STATE = re.compile(r"^(?:State|狀態|状态)\s*:\s*(.*)$", re.IGNORECASE)
+
+
+def _decode_netsh(raw):
+    for encoding in ("utf-8", "cp%s" % ctypes.windll.kernel32.GetOEMCP()):
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("cp%s" % ctypes.windll.kernel32.GetOEMCP(), errors="replace")
+
+
+def _run_netsh(args, timeout=15):
+    completed = subprocess.run(
+        ["netsh", *args],
+        capture_output=True,
+        timeout=timeout,
+        check=False,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    text = _decode_netsh(completed.stdout) + _decode_netsh(completed.stderr)
+    return completed.returncode == 0, text
+
+
+def _run_wifi_scan():
+    return _run_netsh(["wlan", "show", "networks", "mode=bssid"], timeout=15)
+
+
+def _parse_ssids(text):
+    networks = []
+    current = None
+    for raw in text.splitlines():
+        line = raw.strip()
+        match = _SSID_LINE.match(line)
+        if match:
+            name = match.group(1).strip()
+            if not name:
+                current = None
+                continue
+            current = {"name": name, "authentication": "", "encryption": ""}
+            networks.append(current)
+            continue
+        if current is None:
+            continue
+        auth = _AUTH_LINE.match(line)
+        if auth and not current["authentication"]:
+            current["authentication"] = auth.group(1).strip()
+            continue
+        encrypt = _ENCRYPT_LINE.match(line)
+        if encrypt and not current["encryption"]:
+            current["encryption"] = encrypt.group(1).strip()
+    return networks
+
+
+def wifi_networks():
+    try:
+        ok, text = _run_wifi_scan()
+        networks = _parse_ssids(text)
+        if len(networks) <= 1:
+            time.sleep(2.5)
+            ok, text = _run_wifi_scan()
+            networks = _parse_ssids(text)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return {"ok": False, "message": str(error), "networks": []}
+    return {"ok": ok, "networks": networks}
+
+
+def _wifi_gateway_ip():
+    try:
+        completed = subprocess.run(
+            [
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                "(Get-NetRoute -InterfaceAlias 'Wi-Fi' -DestinationPrefix '0.0.0.0/0' "
+                "-AddressFamily IPv4 -ErrorAction SilentlyContinue | "
+                "Sort-Object RouteMetric | Select-Object -First 1).NextHop",
+            ],
+            capture_output=True,
+            timeout=8,
+            check=False,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    value = _decode_netsh(completed.stdout).strip()
+    if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", value):
+        return value
+    return ""
+
+
+def wifi_current():
+    try:
+        ok, text = _run_netsh(["wlan", "show", "interfaces"], timeout=8)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return {
+            "ok": False,
+            "connected": False,
+            "name": "",
+            "cab_ip": "",
+            "message": str(error),
+        }
+    state = ""
+    name = ""
+    for raw in text.splitlines():
+        line = raw.strip()
+        match_state = _INTERFACE_STATE.match(line)
+        if match_state:
+            state = match_state.group(1).strip()
+            continue
+        match_ssid = _INTERFACE_SSID.match(line)
+        if match_ssid and not _SSID_LINE.match(line):
+            value = match_ssid.group(1).strip()
+            if value:
+                name = value
+    state_l = state.lower()
+    connected = state_l == "connected" or state in ("已連線", "已连接", "連線")
+    cab_ip = _wifi_gateway_ip() if connected and name else ""
+    return {
+        "ok": ok,
+        "connected": bool(connected and name),
+        "name": name if connected and name else "",
+        "cab_ip": cab_ip if connected and name else "",
+        "state": state,
+        "message": "" if connected and name else text.strip(),
+    }
+
+
+def _open_profile_xml(ssid):
+    safe = escape(ssid)
+    return (
+        '<?xml version="1.0"?>\n'
+        '<WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1">\n'
+        f"\t<name>{safe}</name>\n"
+        "\t<SSIDConfig>\n"
+        "\t\t<SSID>\n"
+        f"\t\t\t<name>{safe}</name>\n"
+        "\t\t</SSID>\n"
+        "\t</SSIDConfig>\n"
+        "\t<connectionType>ESS</connectionType>\n"
+        "\t<connectionMode>manual</connectionMode>\n"
+        "\t<MSM>\n"
+        "\t\t<security>\n"
+        "\t\t\t<authEncryption>\n"
+        "\t\t\t\t<authentication>open</authentication>\n"
+        "\t\t\t\t<encryption>none</encryption>\n"
+        "\t\t\t\t<useOneX>false</useOneX>\n"
+        "\t\t\t</authEncryption>\n"
+        "\t\t</security>\n"
+        "\t</MSM>\n"
+        "</WLANProfile>\n"
+    )
+
+
+def _lookup_network(ssid):
+    result = wifi_networks()
+    for item in result.get("networks") or []:
+        if item.get("name") == ssid:
+            return item
+    return None
+
+
+def wifi_connect(ssid):
+    name = str(ssid or "").strip()
+    if not name:
+        return {"ok": False, "connected": False, "name": "", "message": "未選擇網絡"}
+    current = wifi_current()
+    if current.get("connected") and current.get("name") == name:
+        return {
+            "ok": True,
+            "connected": True,
+            "name": name,
+            "cab_ip": current.get("cab_ip") or "",
+            "message": "",
+        }
+    try:
+        ok, text = _run_netsh(["wlan", "connect", f"name={name}", f"ssid={name}"], timeout=20)
+        time.sleep(2)
+        current = wifi_current()
+        if current.get("connected") and current.get("name") == name:
+            return {
+                "ok": True,
+                "connected": True,
+                "name": name,
+                "cab_ip": current.get("cab_ip") or "",
+                "message": "",
+            }
+        network = _lookup_network(name)
+        auth = str((network or {}).get("authentication") or "").lower()
+        encrypt = str((network or {}).get("encryption") or "").lower()
+        if "open" in auth and encrypt in ("", "none"):
+            with tempfile.TemporaryDirectory() as tmp:
+                profile = Path(tmp) / "open_wifi.xml"
+                profile.write_text(_open_profile_xml(name), encoding="utf-8")
+                _run_netsh(["wlan", "add", "profile", f"filename={profile}"], timeout=15)
+                ok, text = _run_netsh(
+                    ["wlan", "connect", f"name={name}", f"ssid={name}"],
+                    timeout=20,
+                )
+            time.sleep(2)
+            current = wifi_current()
+            if current.get("connected") and current.get("name") == name:
+                return {
+                    "ok": True,
+                    "connected": True,
+                    "name": name,
+                    "cab_ip": current.get("cab_ip") or "",
+                    "message": "",
+                }
+        detail = text.strip() or current.get("message") or "連線失敗"
+        return {"ok": False, "connected": False, "name": "", "cab_ip": "", "message": detail}
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return {"ok": False, "connected": False, "name": "", "cab_ip": "", "message": str(error)}
+
+
+def wifi_disconnect():
+    try:
+        ok, text = _run_netsh(["wlan", "disconnect"], timeout=15)
+        time.sleep(1)
+        current = wifi_current()
+        if current.get("connected"):
+            return {
+                "ok": False,
+                "connected": True,
+                "name": current.get("name") or "",
+                "message": text.strip() or "中斷失敗",
+            }
+        return {"ok": True, "connected": False, "name": "", "message": ""}
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return {"ok": False, "connected": False, "name": "", "message": str(error)}
 
 
 def take_json(buffer):
@@ -250,11 +491,6 @@ class RobotLink:
 
     def disconnect(self):
         with self.lock:
-            if self.command is not None:
-                try:
-                    self.transact({"cmdName": "stop_program"})
-                except (OSError, json.JSONDecodeError):
-                    pass
             self.close_all("未連接", False)
         return self.snapshot()
 
@@ -285,33 +521,32 @@ class Handler(BaseHTTPRequestHandler):
             return {}
 
     def do_GET(self):
-        if self.path.split("?", 1)[0] != "/api/state":
+        path = self.path.split("?", 1)[0]
+        if path == "/api/state":
+            self.end_json(ROBOT.snapshot())
+        elif path == "/api/wifi":
+            self.end_json(wifi_networks())
+        elif path == "/api/wifi/current":
+            self.end_json(wifi_current())
+        else:
             self.end_json({"message": "找不到"}, 404)
-            return
-        self.end_json(ROBOT.snapshot())
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]
         body = self.read_body()
-        if path == "/api/connect":
+        if path == "/api/wifi/connect":
+            self.end_json(wifi_connect(str(body.get("name", ""))))
+        elif path == "/api/wifi/disconnect":
+            self.end_json(wifi_disconnect())
+        elif path == "/api/connect":
             self.end_json(ROBOT.connect(str(body.get("ip", ""))))
         elif path == "/api/disconnect":
             self.end_json(ROBOT.disconnect())
-        elif path == "/api/jog":
-            try:
-                joint = int(body.get("joint"))
-                direction = int(body.get("direction"))
-            except (TypeError, ValueError):
-                self.end_json({"connected": False, "fault": True, "message": "搖控參數不正確", "joints": []})
-                return
-            self.end_json(ROBOT.jog(joint, direction))
-        elif path == "/api/stop":
-            joint = body.get("joint")
-            try:
-                joint = int(joint) if joint is not None and joint != "" else None
-            except (TypeError, ValueError):
-                joint = None
-            self.end_json(ROBOT.stop(joint))
+        elif path == "/api/jog" or path == "/api/stop":
+            state = ROBOT.snapshot()
+            state["message"] = "只讀模式"
+            state["fault"] = True
+            self.end_json(state, 403)
         else:
             self.end_json({"message": "找不到"}, 404)
 

@@ -259,6 +259,8 @@
       height: calc(100% - 24px);
       display: flex;
       flex-direction: column;
+      font-family: "Segoe UI", "Microsoft JhengHei", "PingFang TC", sans-serif;
+      font-size: 14px;
       padding: 16px 14px 14px;
       border-radius: 26px;
       background:
@@ -270,15 +272,148 @@
       color: #c8fff4;
     }
     .phone-kicker {
+      align-self: center;
       margin: 0;
-      font-size: 11px;
-      letter-spacing: 0.22em;
-      color: #5ee7df;
+      padding: 2px 10px;
+      border-radius: 4px;
+      font-size: 14px;
+      letter-spacing: 0.08em;
+      text-align: center;
+      color: #1a1408;
+      background: #f0c14a;
+    }
+    .phone-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-top: 12px;
+    }
+    .phone-tab {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      margin: 0;
+      color: #8fd9d2;
+      font-size: 14px;
+      letter-spacing: 0.04em;
+    }
+    .phone-tab svg {
+      width: 30px;
+      height: 30px;
+    }
+    #device button.phone-tab {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      color: #8fd9d2;
+      font-size: 14px;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+    }
+    #device button.phone-tab.is-live {
+      color: #39ff88;
+    }
+    #device button.phone-tab.is-live svg {
+      filter: drop-shadow(0 0 4px rgba(57, 255, 136, 0.65));
+    }
+    #networkTab .network-tip {
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% + 8px);
+      transform: translateX(-50%);
+      min-width: max-content;
+      max-width: 160px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: #041014;
+      border: 1px solid #1f6c70;
+      color: #e8fff9;
+      font-size: 12px;
+      line-height: 1.35;
+      letter-spacing: 0.02em;
+      white-space: pre-line;
+      text-align: center;
+      pointer-events: none;
+      opacity: 0;
+      visibility: hidden;
+      z-index: 5;
+    }
+    #networkTab:hover .network-tip:not(:empty) {
+      opacity: 1;
+      visibility: visible;
+    }
+    #networkPanel {
+      margin-top: 12px;
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    #networkPanel[hidden] {
+      display: none;
+    }
+    #networkHeading,
+    #networkName {
+      margin: 0;
+      text-align: center;
+      font-size: 14px;
+      letter-spacing: 0.04em;
+      color: #e8fff9;
+    }
+    #networkList {
+      --network-row: 36px;
+      --network-gap: 6px;
+      list-style: none;
+      margin: 8px 0 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: var(--network-gap);
+      flex: 0 0 auto;
+      height: calc(7 * var(--network-row) + 6 * var(--network-gap));
+      max-height: calc(7 * var(--network-row) + 6 * var(--network-gap));
+      overflow-y: auto;
+    }
+    #device button.network-item {
+      width: 100%;
+      height: var(--network-row);
+      box-sizing: border-box;
+      text-align: left;
+      border-radius: 8px;
+      border: 1px solid #1f6c70;
+      background: #041014;
+      color: #e8fff9;
+      padding: 0 10px;
+      font-size: 14px;
+      font-family: inherit;
+      line-height: calc(var(--network-row) - 2px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #device button.network-item.is-selected {
+      background: #5dffe8;
+      border-color: #5dffe8;
+      color: #041014;
+    }
+    #networkList .network-empty {
+      margin: 0;
+      color: #8fd9d2;
+      font-size: 14px;
+      text-align: center;
     }
     #device label {
       display: block;
       margin-top: 14px;
-      font-size: 12px;
+      font-size: 14px;
       letter-spacing: 0.08em;
       color: #8fd9d2;
     }
@@ -291,13 +426,12 @@
       background: #041014;
       color: #e8fff9;
       font: inherit;
-      font-size: 15px;
+      font-size: 14px;
     }
     #deviceStatus {
-      margin: 18px 0 0;
-      min-height: 72px;
-      font-size: 28px;
-      font-weight: 680;
+      margin: 8px 0 0;
+      min-height: 0;
+      font-size: 14px;
       line-height: 1.2;
       letter-spacing: 0.04em;
       color: #f0c14a;
@@ -308,7 +442,7 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 8px;
-      margin-top: 16px;
+      margin-top: auto;
     }
     #device button {
       border-radius: 10px;
@@ -316,7 +450,23 @@
       background: #08312e;
       color: #e7fff8;
       padding: 10px 8px;
-      font-size: 15px;
+      font-size: 14px;
+      font-family: inherit;
+    }
+    #device .phone-actions button#deviceConnect {
+      background: #5dffe8;
+      border-color: #5dffe8;
+      color: #041014;
+    }
+    #device .phone-actions button#deviceStop {
+      border-color: #ff4d67;
+      background: #3a1218;
+      color: #ffd5dc;
+    }
+    #device .phone-actions button#deviceDisconnect {
+      background: #f0c14a;
+      border-color: #f0c14a;
+      color: #b42318;
     }
     #device button:disabled {
       color: #4d6663;
@@ -325,12 +475,7 @@
       cursor: default;
     }
     #deviceStop {
-      width: 100%;
-      margin-top: auto;
-      border-color: #ff4d67;
-      background: #3a1218;
-      color: #ffd5dc;
-      font-size: 16px;
+      font-size: 14px;
     }
     #deviceStop:disabled { border-color: #4a3034; color: #6a5558; background: #1a1214; }
     .phone-note {
@@ -380,17 +525,24 @@
   <aside id="device" aria-label="Device">
     <div class="phone-cam" aria-hidden="true"></div>
     <div class="phone-screen">
-      <p class="phone-kicker">CAB MONITOR</p>
-      <p id="deviceStatus">未連接</p>
-      <label>控制器 IP
-        <input id="deviceIp" type="text" inputmode="decimal" placeholder="192.168.1.100" autocomplete="off" />
-      </label>
-      <div class="phone-actions">
-        <button type="button" id="deviceConnect">聯接</button>
-        <button type="button" id="deviceDisconnect" disabled>中斷</button>
+      <p class="phone-kicker">電控箱連接器</p>
+      <div class="phone-tabs" aria-label="電控箱分頁">
+        <button type="button" id="networkTab" class="phone-tab"><span class="network-tip" id="networkTip" hidden></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 11.4a8.2 8.2 0 0 1 11.6 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M4.5 14a5 5 0 0 1 6.6 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="7.8" cy="17" r="1.15" fill="currentColor"/><text class="network-unknown" x="16.2" y="17.4" fill="currentColor" font-size="12" font-weight="700" text-anchor="middle">?</text></svg>網絡</button>
+        <p class="phone-tab"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="9" y="6" width="6" height="4" rx="0.6" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="10.2" cy="13.8" r="0.8" fill="currentColor"/><circle cx="13.8" cy="13.8" r="0.8" fill="currentColor"/><path d="M12 18v2.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>控制器</p>
+        <p class="phone-tab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M7.2 7a7 7 0 1 0 9.6 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>電源</p>
+        <p class="phone-tab"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16" cy="12" r="2.2" fill="currentColor"/></svg>使能</p>
       </div>
-      <button type="button" id="deviceStop" disabled>停止</button>
-      <p class="phone-note">中間螢幕顯示 CAB 連線。聯接後用左邊 J1–J6 搖控，速度 10°/s，放開即停。實機角度回到左邊。不代按上電或使能。</p>
+      <div id="networkPanel" hidden>
+        <p id="networkHeading">選擇電控柜網絡</p>
+        <ul id="networkList"></ul>
+        <p id="networkName" hidden></p>
+      </div>
+      <p id="deviceStatus"></p>
+      <div class="phone-actions">
+        <button type="button" id="deviceConnect" hidden>連接</button>
+        <button type="button" id="deviceStop" hidden>中斷</button>
+        <button type="button" id="deviceDisconnect" hidden>關閉</button>
+      </div>
     </div>
   </aside>
   <p id="hint">拖曳旋轉 · 滾輪縮放</p>
@@ -1404,6 +1556,18 @@
     const deviceConnect = document.getElementById("deviceConnect");
     const deviceDisconnect = document.getElementById("deviceDisconnect");
     const deviceStop = document.getElementById("deviceStop");
+    const networkTab = document.getElementById("networkTab");
+    const networkUnknown = networkTab.querySelector(".network-unknown");
+    const networkTip = document.getElementById("networkTip");
+    const networkPanel = document.getElementById("networkPanel");
+    const networkHeading = document.getElementById("networkHeading");
+    const networkList = document.getElementById("networkList");
+    const networkName = document.getElementById("networkName");
+    let selectedNetwork = null;
+    let selectedWifiName = "";
+    let wifiConnected = false;
+    let wifiConnectedName = "";
+    let wifiCabIp = "";
     let deviceLinked = false;
     let deviceBusy = false;
     let deviceJogJoint = -1;
@@ -1432,30 +1596,242 @@
         body: JSON.stringify(body || {})
       }).then((response) => response.json());
     }
+    function paintWifiIcon() {
+      networkTab.classList.toggle("is-live", wifiConnected);
+      networkUnknown.style.display = wifiConnected ? "none" : "";
+      if (wifiConnected && wifiConnectedName) {
+        var tip = wifiConnectedName;
+        if (wifiCabIp) tip += "\n" + wifiCabIp;
+        networkTip.hidden = false;
+        networkTip.textContent = tip;
+        networkTab.setAttribute("title", tip);
+      } else {
+        networkTip.hidden = true;
+        networkTip.textContent = "";
+        networkTab.removeAttribute("title");
+      }
+    }
     function paintDevice(state) {
       deviceLinked = Boolean(state && state.connected);
-      deviceConnect.disabled = deviceLinked;
-      deviceDisconnect.disabled = !deviceLinked;
-      deviceStop.disabled = !deviceLinked;
       deviceStatus.classList.toggle("danger", Boolean(state && state.fault));
       deviceStatus.classList.toggle("live", deviceLinked && !(state && state.fault));
-      deviceStatus.textContent = state && state.message ? state.message : "未連接";
+      const statusText = state && state.message && state.message !== "未連接" ? state.message : "";
+      if (!(wifiConnected && !deviceLinked)) {
+        deviceStatus.textContent = deviceLinked && !(state && state.fault) ? "" : statusText;
+      }
+      paintWifiIcon();
       if (deviceLinked && state.joints && window.applyDeviceJoints) window.applyDeviceJoints(state.joints);
     }
+    function showSelectActions(show) {
+      deviceConnect.hidden = !show;
+      deviceStop.hidden = true;
+      deviceDisconnect.hidden = !show;
+    }
+    function showConnectedActions(show) {
+      deviceConnect.hidden = true;
+      deviceStop.hidden = !show;
+      deviceDisconnect.hidden = !show;
+    }
+    function resetNetworkUi() {
+      networkPanel.hidden = true;
+      networkHeading.hidden = false;
+      networkList.hidden = false;
+      networkList.replaceChildren();
+      networkName.hidden = true;
+      networkName.textContent = "";
+      selectedWifiName = "";
+      showSelectActions(false);
+      deviceStatus.classList.remove("danger");
+      deviceStatus.classList.remove("live");
+      deviceStatus.textContent = "";
+    }
+    function showConnectedNetworkUi() {
+      networkPanel.hidden = false;
+      networkHeading.hidden = true;
+      networkList.hidden = true;
+      networkList.replaceChildren();
+      networkName.hidden = false;
+      networkName.textContent = wifiConnectedName;
+      showConnectedActions(true);
+    }
+    function showNetworkButtons(show) {
+      showSelectActions(show);
+    }
+    function networkItems() {
+      return Array.prototype.slice.call(networkList.querySelectorAll(".network-item"));
+    }
+    function selectNetworkItem(button) {
+      networkItems().forEach(function (node) {
+        node.classList.remove("is-selected");
+      });
+      button.classList.add("is-selected");
+      selectedWifiName = button.textContent || "";
+      button.scrollIntoView({ block: "nearest" });
+      showNetworkButtons(true);
+    }
+    function renderWifi(items, message) {
+      networkList.replaceChildren();
+      showNetworkButtons(false);
+      if (!items.length) {
+        const row = document.createElement("li");
+        row.className = "network-empty";
+        row.textContent = message || "沒有掃到 Wi-Fi";
+        networkList.appendChild(row);
+        return;
+      }
+      const named = items.filter(function (item) {
+        return item && String(item.name || "").trim() !== "";
+      });
+      const sorted = named.slice().sort(function (a, b) {
+        const left = a && a.name != null ? String(a.name) : "";
+        const right = b && b.name != null ? String(b.name) : "";
+        return left.localeCompare(right, "zh-Hant", { sensitivity: "base" });
+      });
+      sorted.forEach((item) => {
+        const row = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "network-item";
+        var label = item.name == null ? "" : String(item.name);
+        button.textContent = label;
+        button.addEventListener("click", () => {
+          selectNetworkItem(button);
+        });
+        row.appendChild(button);
+        networkList.appendChild(row);
+      });
+    }
+    function showNetworkChoices() {
+      networkPanel.hidden = false;
+      networkHeading.hidden = false;
+      networkList.hidden = false;
+      networkName.hidden = true;
+      showNetworkButtons(false);
+      renderWifi([], "正在掃描…");
+      fetch(deviceBridge + "/api/wifi")
+        .then(function (response) { return response.json(); })
+        .then(function (body) {
+          const items = (body && body.networks) || [];
+          renderWifi(items, items.length ? "" : "沒有掃到 Wi-Fi");
+        })
+        .catch(function () {
+          renderWifi([], "掃描失敗");
+        });
+    }
+    networkTab.addEventListener("click", () => {
+      if (wifiConnected && wifiConnectedName) {
+        showConnectedNetworkUi();
+        return;
+      }
+      if (!networkPanel.hidden) {
+        resetNetworkUi();
+        return;
+      }
+      showNetworkChoices();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (networkPanel.hidden || networkList.hidden) return;
+      const items = networkItems();
+      if (!items.length) return;
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+      event.preventDefault();
+      const current = items.findIndex(function (node) {
+        return node.classList.contains("is-selected");
+      });
+      var next = current;
+      if (event.key === "ArrowDown") {
+        next = current < 0 ? 0 : Math.min(items.length - 1, current + 1);
+      } else {
+        next = current < 0 ? items.length - 1 : Math.max(0, current - 1);
+      }
+      selectNetworkItem(items[next]);
+    });
     deviceConnect.addEventListener("click", () => {
+      if (!selectedWifiName) return;
       deviceBusy = true;
       deviceStatus.classList.remove("danger");
-      deviceStatus.textContent = "正在聯接…";
-      deviceEnqueue(() => devicePost("/api/connect", { ip: document.getElementById("deviceIp").value.trim() }))
-        .then((state) => { deviceBusy = false; if (state) paintDevice(state); })
-        .catch(() => { deviceBusy = false; paintDevice({ connected: false, fault: true, message: "聯接服務未開啟", joints: [] }); });
+      deviceStatus.classList.remove("live");
+      deviceStatus.textContent = "正在連接…";
+      deviceEnqueue(() => devicePost("/api/wifi/connect", { name: selectedWifiName }))
+        .then(function (body) {
+          deviceBusy = false;
+          if (body && body.ok && body.connected) {
+            wifiConnected = true;
+            wifiConnectedName = body.name || selectedWifiName;
+            wifiCabIp = body.cab_ip || "";
+            selectedNetwork = { name: wifiConnectedName };
+            paintWifiIcon();
+            resetNetworkUi();
+            return;
+          }
+          wifiConnected = false;
+          wifiConnectedName = "";
+          wifiCabIp = "";
+          paintWifiIcon();
+          deviceStatus.classList.add("danger");
+          deviceStatus.textContent = (body && body.message) || "連線失敗";
+        })
+        .catch(function () {
+          deviceBusy = false;
+          wifiConnected = false;
+          wifiConnectedName = "";
+          wifiCabIp = "";
+          paintWifiIcon();
+          deviceStatus.classList.add("danger");
+          deviceStatus.textContent = "聯接服務未開啟";
+        });
     });
     deviceDisconnect.addEventListener("click", () => {
-      deviceEnqueue(() => devicePost("/api/disconnect")).then((state) => { if (state) paintDevice(state); });
+      resetNetworkUi();
     });
     deviceStop.addEventListener("click", () => {
-      deviceEnqueue(() => devicePost("/api/stop", {}));
+      deviceBusy = true;
+      deviceStatus.classList.remove("danger");
+      deviceStatus.classList.remove("live");
+      deviceStatus.textContent = "正在中斷…";
+      deviceEnqueue(() => devicePost("/api/wifi/disconnect"))
+        .then(function (body) {
+          deviceBusy = false;
+          if (body && body.ok && !body.connected) {
+            wifiConnected = false;
+            wifiConnectedName = "";
+            wifiCabIp = "";
+            selectedNetwork = null;
+            paintWifiIcon();
+            resetNetworkUi();
+            return;
+          }
+          deviceStatus.classList.add("danger");
+          deviceStatus.textContent = (body && body.message) || "中斷失敗";
+          if (wifiConnected) showConnectedActions(true);
+        })
+        .catch(function () {
+          deviceBusy = false;
+          deviceStatus.classList.add("danger");
+          deviceStatus.textContent = "聯接服務未開啟";
+          if (wifiConnected) showConnectedActions(true);
+        });
     });
+    function syncWifiCurrent() {
+      fetch(deviceBridge + "/api/wifi/current")
+        .then(function (response) { return response.json(); })
+        .then(function (body) {
+          if (body && body.ok && body.connected && body.name) {
+            wifiConnected = true;
+            wifiConnectedName = body.name;
+            wifiCabIp = body.cab_ip || "";
+            selectedNetwork = { name: wifiConnectedName };
+          } else if (!deviceBusy) {
+            wifiConnected = false;
+            wifiConnectedName = "";
+            wifiCabIp = "";
+          }
+          paintWifiIcon();
+        })
+        .catch(function () {});
+    }
+    syncWifiCurrent();
+    setInterval(syncWifiCurrent, 4000);
     setInterval(() => {
       if (deviceBusy) return;
       fetch(deviceBridge + "/api/state")
