@@ -324,6 +324,12 @@
     #device button.phone-tab.is-live svg {
       filter: drop-shadow(0 0 4px rgba(57, 255, 136, 0.65));
     }
+    #device button.phone-tab#powerTab.is-powered {
+      color: #39ff88;
+    }
+    #device button.phone-tab#powerTab.is-powered svg {
+      filter: drop-shadow(0 0 4px rgba(57, 255, 136, 0.65));
+    }
     .joint-readonly-note {
       margin: 8px 0 0;
       color: #f0c14a;
@@ -432,6 +438,43 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    #device button.network-item.cab-item .cab-status-foot {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 2px;
+      margin-top: 8px;
+      font-size: 13px;
+      line-height: 1.2;
+    }
+    #device button.network-item.cab-item .cab-status-foot .cab-status-lead,
+    #device button.network-item.cab-item .cab-status-foot .cab-status-msg {
+      flex: 0 0 auto;
+      color: #ffb020;
+    }
+    #device button.network-item.cab-item .cab-status-foot .cab-status-icon {
+      flex: 0 0 auto;
+      width: 22px;
+      height: 22px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #ff2a2a;
+      cursor: help;
+    }
+    #device button.network-item.cab-item .cab-status-foot .cab-status-icon svg {
+      width: 22px;
+      height: 22px;
+      display: block;
+    }
+    #device button.network-item.cab-item.is-selected .cab-status-foot .cab-status-lead,
+    #device button.network-item.cab-item.is-selected .cab-status-foot .cab-status-msg {
+      color: #d48900;
+    }
+    #device button.network-item.cab-item.is-selected .cab-status-foot .cab-status-icon {
+      color: #c40000;
+    }
     #device button.network-item.is-selected {
       background: #5dffe8;
       border-color: #5dffe8;
@@ -439,6 +482,68 @@
     }
     #device button.network-item.cab-item.is-selected .cab-line span:first-child {
       color: #08312e;
+    }
+    #device button.network-item.cab-item.is-unselectable {
+      opacity: 0.55;
+    }
+    #networkHeading.cab-error-summary.is-ok {
+      color: #39ff88;
+    }
+    #networkHeading.cab-error-summary.is-err {
+      color: #ff5d73;
+    }
+    #networkList.cab-error-list {
+      height: auto;
+      max-height: none;
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+    }
+    #networkList .cab-error-card {
+      margin: 0;
+      padding: 10px 10px;
+      border: 1px solid #1d6d72;
+      border-radius: 10px;
+      background: rgba(7, 28, 34, 0.92);
+      color: #c8fff4;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    #networkList .cab-error-card.is-ok {
+      border-color: #2f8f5b;
+      color: #39ff88;
+    }
+    #networkList .cab-error-card.is-err {
+      border-color: #8a3a48;
+    }
+    #networkList .cab-error-card .cab-error-line {
+      display: block;
+      margin: 0;
+      font-size: 12px;
+      line-height: 1.4;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    #networkList .cab-error-card .cab-error-line + .cab-error-line {
+      margin-top: 4px;
+    }
+    #networkList .cab-error-card .cab-error-msg {
+      white-space: pre-wrap;
+    }
+    #device .phone-tab.is-locked {
+      opacity: 0.35;
+      color: #5a7a76;
+      /* 保留可點，讓 click handler 能顯示鎖定原因（勿用 pointer-events:none 吞掉點擊）。 */
+      cursor: not-allowed;
+    }
+    #device button#deviceDisconnect:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      color: #6a8f88;
+      border-color: #35555a;
+      background: #0b1c22;
     }
     #networkList .network-empty {
       margin: 0;
@@ -465,12 +570,16 @@
       font-size: 14px;
     }
     #deviceStatus {
-      margin: 8px 0 0;
-      min-height: 0;
+      margin: 14px 0 12px;
+      min-height: 1.2em;
       font-size: 14px;
-      line-height: 1.2;
+      line-height: 1.35;
       letter-spacing: 0.04em;
+      text-align: center;
       color: #f0c14a;
+    }
+    #deviceStatus[hidden] {
+      display: none;
     }
     #deviceStatus.live { color: #5dffe8; }
     #deviceStatus.danger { color: #ff5d73; }
@@ -478,7 +587,7 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 8px;
-      margin-top: auto;
+      margin-top: 4px;
     }
     #device button {
       border-radius: 10px;
@@ -566,8 +675,8 @@
       <div class="phone-tabs" aria-label="電控柜分頁">
         <button type="button" id="networkTab" class="phone-tab"><span class="network-tip" id="networkTip" hidden></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 11.4a8.2 8.2 0 0 1 11.6 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M4.5 14a5 5 0 0 1 6.6 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="7.8" cy="17" r="1.15" fill="currentColor"/><text class="network-unknown" x="16.2" y="17.4" fill="currentColor" font-size="12" font-weight="700" text-anchor="middle">?</text></svg>網絡</button>
         <button type="button" id="cabinetTab" class="phone-tab"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v19" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="14.2" y="10.2" width="1.6" height="3.6" rx="0.5" fill="currentColor"/><path d="M7.2 6.2h2.8M7.2 9h2.8M7.2 11.8h2.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M6.2 21.5v1.2M17.8 21.5v1.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>電控柜</button>
-        <p class="phone-tab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M7.2 7a7 7 0 1 0 9.6 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>電源</p>
-        <p class="phone-tab"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16" cy="12" r="2.2" fill="currentColor"/></svg>使能</p>
+        <button type="button" id="powerTab" class="phone-tab" aria-label="上電"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M7.2 7a7 7 0 1 0 9.6 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>上電</button>
+        <button type="button" id="enableTab" class="phone-tab" aria-label="使能"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16" cy="12" r="2.2" fill="currentColor"/></svg>使能</button>
       </div>
       <div id="networkPanel" hidden>
         <p id="networkHeading">選擇電控柜網絡</p>
@@ -1600,6 +1709,7 @@
     addEventListener("resize", resize);
   </script>
   <script src="arm_pick_logic.js"></script>
+  <script src="cab_error_logic.js"></script>
   <script>
     const deviceBridge = "http://127.0.0.1:8766";
     const deviceStatus = document.getElementById("deviceStatus");
@@ -1608,6 +1718,8 @@
     const deviceStop = document.getElementById("deviceStop");
     const networkTab = document.getElementById("networkTab");
     const cabinetTab = document.getElementById("cabinetTab");
+    const powerTab = document.getElementById("powerTab");
+    const enableTab = document.getElementById("enableTab");
     const armPick = document.getElementById("armPick");
     const networkUnknown = networkTab.querySelector(".network-unknown");
     const networkTip = document.getElementById("networkTip");
@@ -1620,6 +1732,10 @@
     let selectedWifiName = "";
     let selectedCabIp = "";
     let linkedCabIp = "";
+    let cabErrorIp = "";
+    // 按「離開」（無錯誤才可離開）後為 true；代表已看完錯誤畫面。上電 allow 依此 + 安全條件。
+    // 本變數僅保存／可讀取，不觸發上電、使能、清錯或點動。
+    let cabErrorAcknowledged = false;
     let networkMode = "wifi";
     let wifiConnected = false;
     let wifiConnectedName = "";
@@ -1630,8 +1746,15 @@
     let deviceBusy = false;
     let deviceJogJoint = -1;
     let deviceChain = Promise.resolve();
+    const ACTION_CONNECT_LABEL = "連接";
+    const ACTION_LEAVE_LABEL = "離開";
+    const ACTION_REFRESH_ERROR_LABEL = "更新訊息";
+    const ACTION_POWER_ON_LABEL = "上電";
+    const ACTION_POWER_OFF_LABEL = "斷電";
+    let powerConfirmAction = "on";
     window.deviceLinkedNow = () => deviceLinked;
     window.deviceReadOnlyNow = () => deviceReadOnly;
+    window.cabErrorAcknowledgedNow = () => cabErrorAcknowledged;
     window.deviceHold = (index, direction) => {
       if (!deviceLinked || deviceReadOnly) return;
       deviceJogJoint = index;
@@ -1669,6 +1792,7 @@
         networkTip.textContent = "";
         networkTab.removeAttribute("title");
       }
+      paintStepTabLocks();
     }
     function syncArmPickDom() {
       if (!armPick || !window.ArmPickLogic) return;
@@ -1715,6 +1839,59 @@
     });
     function paintCabinetIcon() {
       cabinetTab.classList.toggle("is-live", deviceLinked);
+      paintStepTabLocks();
+    }
+    function currentTabActiveFlags() {
+      var powered = lastDeviceState && lastDeviceState.powered;
+      if (window.CabErrorLogic && window.CabErrorLogic.tabActiveFlags) {
+        return window.CabErrorLogic.tabActiveFlags({
+          networkLive: wifiConnected,
+          cabinetLive: deviceLinked,
+          powered: powered,
+          enableActive: false
+        });
+      }
+      return {
+        network: Boolean(wifiConnected),
+        cabinet: Boolean(deviceLinked),
+        power: powered === 1 || powered === true || String(powered) === "1",
+        enable: false
+      };
+    }
+    function applyTabLock(button, locked, titleWhenLocked) {
+      if (!button) return;
+      button.classList.toggle("is-locked", locked);
+      button.disabled = locked;
+      button.setAttribute("aria-disabled", locked ? "true" : "false");
+      if (locked && titleWhenLocked) button.title = titleWhenLocked;
+    }
+    function paintStepTabLocks() {
+      var flags = currentTabActiveFlags();
+      var lockedBy = function (id) {
+        if (window.CabErrorLogic && window.CabErrorLogic.tabLockedBySuccessor) {
+          return window.CabErrorLogic.tabLockedBySuccessor(id, flags);
+        }
+        return false;
+      };
+      var powerBusy = deviceBusy && networkMode === "power";
+      applyTabLock(
+        networkTab,
+        lockedBy("network") || powerBusy,
+        powerBusy ? "上電／斷電進行中" : "請先撤銷後續步驟"
+      );
+      applyTabLock(
+        cabinetTab,
+        lockedBy("cabinet") || powerBusy,
+        powerBusy ? "上電／斷電進行中" : "請先撤銷後續步驟"
+      );
+      // 使能：永遠鎖定（預留變色，本輪不開放）。
+      if (enableTab) {
+        enableTab.classList.add("is-locked");
+        enableTab.disabled = true;
+        enableTab.title = "使能功能尚未開放";
+        enableTab.setAttribute("aria-disabled", "true");
+      }
+      // 上電的 successor 鎖併入 paintPowerEnableIcons（與 powerBlockReason 一起）。
     }
     function applyJointReadOnly() {
       if (jointReadOnlyNote) jointReadOnlyNote.hidden = !deviceReadOnly;
@@ -1730,17 +1907,86 @@
       if (code) return "errorCode " + code + " · errorMsg " + msg;
       return "errorMsg " + msg;
     }
+    let lastDeviceState = null;
+    let powerEnableViewLocked = false;
+    function powerBlockReason(state) {
+      // 已上電不再鎖頂部上電 icon（可進斷電確認畫面）；其他條件保留。
+      var left = Boolean(
+        (state && state.cabErrorAcknowledged != null)
+          ? state.cabErrorAcknowledged
+          : cabErrorAcknowledged
+      );
+      if (window.CabErrorLogic && window.CabErrorLogic.powerTabBlockReason) {
+        return window.CabErrorLogic.powerTabBlockReason({
+          viewLocked: powerEnableViewLocked,
+          linked: deviceLinked,
+          leftErrorView: left,
+          estop: state && state.estop
+        });
+      }
+      if (powerEnableViewLocked) return "請先離開錯誤訊息畫面";
+      if (!deviceLinked) return "尚未連接電控柜";
+      if (!left) return "請先離開錯誤訊息畫面";
+      var estop = state && state.estop;
+      if (estop !== null && estop !== undefined && estop !== 0 && estop !== false && String(estop) !== "0") {
+        return "急停中";
+      }
+      return "";
+    }
+    function paintPowerEnableIcons(state) {
+      if (state) lastDeviceState = state;
+      var current = state || lastDeviceState;
+      paintStepTabLocks();
+      if (!powerTab) return;
+      var flags = currentTabActiveFlags();
+      var successorLocked = window.CabErrorLogic && window.CabErrorLogic.tabLockedBySuccessor
+        ? window.CabErrorLogic.tabLockedBySuccessor("power", flags)
+        : false;
+      var reason = powerBlockReason(current);
+      var blocked = Boolean(reason) || powerEnableViewLocked || successorLocked;
+      var lockTitle = successorLocked
+        ? "請先撤銷後續步驟"
+        : (powerEnableViewLocked ? "請先離開錯誤訊息畫面" : (reason || "上電"));
+      // 視覺鎖定但不用 disabled（避免點擊無反應）；原因由 click handler 顯示。
+      powerTab.classList.toggle("is-locked", blocked);
+      powerTab.disabled = false;
+      powerTab.title = lockTitle;
+      powerTab.setAttribute("aria-disabled", blocked ? "true" : "false");
+      powerTab.classList.toggle(
+        "is-powered",
+        Boolean(current && (current.powered === 1 || current.powered === true || String(current.powered) === "1"))
+      );
+    }
     function paintDevice(state) {
       deviceLinked = Boolean(state && state.connected);
       deviceReadOnly = !(state && state.read_only === false);
+      // 已連接期間：ack 只升不降（避免 /api/state 輪詢把「已離開錯誤畫面」蓋回 false）。
+      if (!deviceLinked) {
+        cabErrorAcknowledged = false;
+      } else if (state && state.cabErrorAcknowledged) {
+        cabErrorAcknowledged = true;
+      }
       deviceStatus.classList.toggle("danger", Boolean(state && state.fault));
       deviceStatus.classList.toggle("live", deviceLinked && !(state && state.fault));
       const statusText = state && state.message && state.message !== "未連接" ? state.message : "";
-      if (!(wifiConnected && !deviceLinked) && !deviceBusy) {
+      // 錯誤訊息畫面不顯示底部狀態列（含「已連接 … 未上電」）。
+      if (networkMode === "cab_error") {
+        deviceStatus.hidden = true;
+        deviceStatus.textContent = "";
+      } else if (networkMode === "power") {
+        // 上電確認畫面：保留「正在上電…／失敗原因」，勿被輪詢清空。
+        deviceStatus.hidden = false;
+        if (!deviceBusy && state && state.fault && statusText) {
+          deviceStatus.classList.add("danger");
+          deviceStatus.textContent = statusText;
+        }
+      } else if (!(wifiConnected && !deviceLinked) && !deviceBusy) {
+        deviceStatus.hidden = false;
         deviceStatus.textContent = deviceLinked && !(state && state.fault) ? "" : statusText;
       }
       paintWifiIcon();
       paintCabinetIcon();
+      paintPowerEnableIcons(state);
       applyJointReadOnly();
       if (deviceLinked && state.joints && window.applyDeviceJoints) window.applyDeviceJoints(state.joints);
     }
@@ -1755,15 +2001,26 @@
       deviceDisconnect.hidden = !show;
     }
     function resetNetworkUi() {
+      restoreActionLabels();
+      networkMode = "wifi";
+      cabErrorIp = "";
+      resetCabErrorAcknowledged();
+      setPowerEnableLocked(false);
+      deviceDisconnect.disabled = false;
       networkPanel.hidden = true;
       networkHeading.hidden = false;
+      networkHeading.classList.remove("cab-error-summary", "is-ok", "is-err");
+      networkHeading.textContent = "選擇電控柜網絡";
       networkList.hidden = false;
+      networkList.classList.remove("cab-error-list");
       networkList.replaceChildren();
       networkName.hidden = true;
+      networkName.classList.remove("cab-error-detail");
       networkName.textContent = "";
       selectedWifiName = "";
       selectedCabIp = "";
       showSelectActions(false);
+      deviceStatus.hidden = false;
       deviceStatus.classList.remove("danger");
       deviceStatus.classList.remove("live");
       deviceStatus.textContent = "";
@@ -1774,13 +2031,262 @@
     function networkItems() {
       return Array.prototype.slice.call(networkList.querySelectorAll(".network-item"));
     }
+    function restoreActionLabels() {
+      deviceConnect.textContent = ACTION_CONNECT_LABEL;
+      deviceDisconnect.textContent = ACTION_LEAVE_LABEL;
+    }
+    function resetCabErrorAcknowledged() {
+      cabErrorAcknowledged = false;
+    }
+    function setPowerEnableLocked(locked) {
+      powerEnableViewLocked = window.CabErrorLogic
+        ? window.CabErrorLogic.powerEnableIconsLocked(locked)
+        : Boolean(locked);
+      paintPowerEnableIcons(lastDeviceState);
+    }
+    function applyCabErrorLeaveState(item) {
+      var canLeave = window.CabErrorLogic
+        ? window.CabErrorLogic.leaveButtonEnabled(item)
+        : true;
+      deviceDisconnect.disabled = !canLeave;
+    }
+    function paintCabErrorDetail(item, options) {
+      var opts = options || {};
+      networkMode = "cab_error";
+      cabErrorIp = item && item.ip != null ? String(item.ip) : cabErrorIp;
+      // 進入錯誤畫面時上電仍鎖；按「離開」才視為已查看（見 leaveCabErrorDetail）。
+      setPowerEnableLocked(true);
+      deviceStatus.hidden = true;
+      deviceStatus.textContent = "";
+      networkPanel.hidden = false;
+      networkHeading.hidden = false;
+      networkName.hidden = true;
+      networkName.classList.remove("cab-error-detail");
+      networkName.textContent = "";
+      networkList.hidden = false;
+      networkList.classList.add("cab-error-list");
+      networkList.replaceChildren();
+      var built = window.CabErrorLogic
+        ? window.CabErrorLogic.buildErrorCards(item)
+        : { hasError: false, count: 0, cards: [] };
+      networkHeading.classList.add("cab-error-summary");
+      networkHeading.classList.toggle("is-ok", !built.hasError);
+      networkHeading.classList.toggle("is-err", Boolean(built.hasError));
+      var stamp = opts.refreshedAt ? (" · " + opts.refreshedAt) : "";
+      networkHeading.textContent = "共 " + built.count + " 筆錯誤" + stamp;
+      built.cards.forEach(function (card) {
+        var row = document.createElement("li");
+        var box = document.createElement("div");
+        box.className = "cab-error-card " + (card.kind === "ok" ? "is-ok" : "is-err");
+        if (card.kind === "ok") {
+          var okLine = document.createElement("span");
+          okLine.className = "cab-error-line";
+          okLine.textContent = card.title || "無錯誤（errorCode: 0）";
+          box.appendChild(okLine);
+        } else {
+          var idx = document.createElement("span");
+          idx.className = "cab-error-line";
+          idx.textContent = "序號: " + String(card.index);
+          var src = document.createElement("span");
+          src.className = "cab-error-line";
+          src.textContent = "來源: " + (card.source || "—");
+          var code = document.createElement("span");
+          code.className = "cab-error-line";
+          code.textContent = "errorCode: " + (card.errorCode !== "" ? card.errorCode : "—");
+          var msg = document.createElement("span");
+          msg.className = "cab-error-line cab-error-msg";
+          msg.textContent = "errorMsg: " + (card.errorMsg !== "" ? card.errorMsg : "—");
+          box.appendChild(idx);
+          box.appendChild(src);
+          box.appendChild(code);
+          box.appendChild(msg);
+        }
+        row.appendChild(box);
+        networkList.appendChild(row);
+      });
+      selectedWifiName = "";
+      selectedCabIp = "";
+      deviceConnect.hidden = false;
+      deviceConnect.disabled = false;
+      deviceConnect.textContent = ACTION_REFRESH_ERROR_LABEL;
+      deviceStop.hidden = true;
+      deviceDisconnect.hidden = false;
+      deviceDisconnect.textContent = ACTION_LEAVE_LABEL;
+      applyCabErrorLeaveState(item);
+    }
+    function refreshCabErrorDetail() {
+      if (!cabErrorIp || deviceBusy) return;
+      deviceBusy = true;
+      deviceConnect.disabled = true;
+      deviceConnect.textContent = "更新中…";
+      networkHeading.classList.add("cab-error-summary");
+      networkHeading.classList.remove("is-ok", "is-err");
+      networkHeading.textContent = "更新中…";
+      networkList.replaceChildren();
+      var loading = document.createElement("li");
+      loading.className = "network-empty";
+      loading.textContent = "更新中…";
+      networkList.appendChild(loading);
+      fetch(deviceBridge + "/api/cabinets")
+        .then(function (response) { return response.json(); })
+        .then(function (body) {
+          deviceBusy = false;
+          var now = new Date();
+          var stamp = [
+            String(now.getHours()).padStart(2, "0"),
+            String(now.getMinutes()).padStart(2, "0"),
+            String(now.getSeconds()).padStart(2, "0")
+          ].join(":");
+          var items = (body && body.cabinets) || [];
+          var found = items.find(function (entry) {
+            return entry && String(entry.ip || "") === cabErrorIp;
+          });
+          if (found) {
+            paintCabErrorDetail(found, { refreshedAt: stamp });
+            return;
+          }
+          paintCabErrorDetail({
+            ip: cabErrorIp,
+            errorSource: "local",
+            errorCode: "",
+            errorMsg: "連線失敗"
+          }, { refreshedAt: stamp });
+        })
+        .catch(function () {
+          deviceBusy = false;
+          paintCabErrorDetail({
+            ip: cabErrorIp,
+            errorSource: "local",
+            errorCode: "",
+            errorMsg: "聯接服務未開啟"
+          });
+        });
+    }
+    function leaveCabErrorDetail() {
+      if (deviceDisconnect.disabled) return;
+      restoreActionLabels();
+      deviceDisconnect.disabled = false;
+      networkList.classList.remove("cab-error-list");
+      networkHeading.classList.remove("cab-error-summary", "is-ok", "is-err");
+      networkHeading.textContent = "選擇電控柜網絡";
+      networkName.classList.remove("cab-error-detail");
+      cabErrorIp = "";
+      // 能離開＝無錯誤；按離開即視為已查看，上電可 allow。
+      cabErrorAcknowledged = true;
+      devicePost("/api/cab-error/ack").catch(function () {});
+      setPowerEnableLocked(false);
+      deviceStatus.hidden = false;
+      showCabChoices();
+    }
+    function paintPowerConfirmDetail(state) {
+      var current = state || lastDeviceState || {};
+      var actions = window.CabErrorLogic && window.CabErrorLogic.powerConfirmActions
+        ? window.CabErrorLogic.powerConfirmActions(current.powered)
+        : {
+            primaryLabel: (current.powered === 1 || current.powered === true || String(current.powered) === "1")
+              ? ACTION_POWER_OFF_LABEL
+              : ACTION_POWER_ON_LABEL,
+            primaryAction: (current.powered === 1 || current.powered === true || String(current.powered) === "1")
+              ? "off"
+              : "on",
+            leaveLabel: ACTION_LEAVE_LABEL
+          };
+      powerConfirmAction = actions.primaryAction;
+      networkMode = "power";
+      networkPanel.hidden = false;
+      networkHeading.hidden = false;
+      networkHeading.classList.remove("cab-error-summary", "is-ok", "is-err");
+      networkHeading.textContent = actions.primaryAction === "off" ? "斷電確認" : "上電確認";
+      networkList.hidden = false;
+      networkList.classList.remove("cab-error-list");
+      networkList.replaceChildren();
+      var row = document.createElement("li");
+      row.className = "network-empty";
+      row.textContent = actions.primaryAction === "off"
+        ? "確認後將斷電。離開不送指令。"
+        : "確認後將上電。離開不送指令。";
+      networkList.appendChild(row);
+      networkName.hidden = true;
+      deviceStop.hidden = true;
+      deviceConnect.hidden = false;
+      deviceConnect.disabled = Boolean(deviceBusy);
+      deviceConnect.textContent = actions.primaryLabel;
+      deviceDisconnect.hidden = false;
+      deviceDisconnect.disabled = Boolean(deviceBusy);
+      deviceDisconnect.textContent = actions.leaveLabel;
+      deviceStatus.hidden = false;
+    }
+    function leavePowerConfirmDetail() {
+      restoreActionLabels();
+      deviceDisconnect.disabled = false;
+      networkHeading.textContent = "選擇電控柜網絡";
+      networkList.replaceChildren();
+      networkMode = "wifi";
+      networkPanel.hidden = true;
+      // 離開上電確認畫面後底欄空白（不要回到「中斷／離開」）。
+      showSelectActions(false);
+      showConnectedActions(false);
+      deviceConnect.hidden = true;
+      deviceStop.hidden = true;
+      deviceDisconnect.hidden = true;
+    }
+    function submitPowerConfirm() {
+      if (deviceBusy || networkMode !== "power") return;
+      var action = powerConfirmAction === "off" ? "off" : "on";
+      var previousPowered = lastDeviceState && lastDeviceState.powered;
+      deviceBusy = true;
+      deviceStatus.hidden = false;
+      deviceStatus.classList.remove("danger");
+      deviceStatus.classList.remove("live");
+      deviceStatus.textContent = action === "off"
+        ? "正在斷電…（請稍候）"
+        : "正在上電…（可能需十餘秒）";
+      deviceConnect.disabled = true;
+      deviceDisconnect.disabled = true;
+      paintStepTabLocks();
+      paintPowerEnableIcons(lastDeviceState);
+      deviceEnqueue(function () { return devicePost("/api/power", { action: action }); })
+        .then(function (state) {
+          deviceBusy = false;
+          var code = state && state.errorCode != null ? String(state.errorCode) : "";
+          var msg = (state && state.message) || "";
+          paintDevice(state || {});
+          // 成功只看 errorCode === "0"；"power status" 僅隨 message 顯示。
+          if (code === "0" && !(state && state.fault)) {
+            deviceStatus.classList.remove("danger");
+            deviceStatus.textContent = msg || (action === "off" ? "已斷電" : "已上電");
+            paintPowerConfirmDetail(state || {});
+            return;
+          }
+          deviceStatus.classList.add("danger");
+          if (msg.indexOf("逾時") >= 0) {
+            deviceStatus.textContent = msg;
+          } else if (msg.indexOf("連線已中斷") >= 0) {
+            deviceStatus.textContent = msg;
+          } else {
+            deviceStatus.textContent = msg || (action === "off" ? "斷電失敗" : "上電失敗");
+          }
+          paintPowerConfirmDetail(state || lastDeviceState);
+        })
+        .catch(function () {
+          deviceBusy = false;
+          deviceStatus.classList.add("danger");
+          deviceStatus.textContent = "聯接服務未開啟";
+          paintPowerConfirmDetail(lastDeviceState);
+        });
+    }
     function selectNetworkItem(button) {
+      if (networkMode === "cab" && button.getAttribute("data-selectable") === "false") {
+        return;
+      }
       networkItems().forEach(function (node) {
         node.classList.remove("is-selected");
       });
       button.classList.add("is-selected");
       if (networkMode === "cab") {
-        selectedCabIp = button.getAttribute("data-ip") || "";
+        var nextCabIp = button.getAttribute("data-ip") || "";
+        if (nextCabIp !== selectedCabIp) resetCabErrorAcknowledged();
+        selectedCabIp = nextCabIp;
         selectedWifiName = "";
         if (deviceLinked) showConnectedActions(true);
         else showSelectActions(true);
@@ -1827,7 +2333,8 @@
     function renderCabs(items, message) {
       networkList.replaceChildren();
       selectedCabIp = "";
-      if (!deviceLinked) showSelectActions(false);
+      // 未選 item：底部按鈕不顯示（含已連接時的中斷／離開）。
+      showSelectActions(false);
       if (!items.length) {
         const row = document.createElement("li");
         row.className = "network-empty";
@@ -1841,17 +2348,18 @@
         button.type = "button";
         button.className = "network-item cab-item";
         var ip = item && item.ip != null ? String(item.ip) : "";
+        var statusText = item && item.status ? String(item.status) : "未連接";
+        var selectable = !(item && item.selectable === false);
         button.setAttribute("data-ip", ip);
+        button.setAttribute("data-selectable", selectable ? "true" : "false");
+        if (!selectable) button.classList.add("is-unselectable");
         var fields = [
           ["機器人ID", item && item.robot_id ? String(item.robot_id) : "—"],
           ["機器人名稱", item && item.robot_name ? String(item.robot_name) : "—"],
           ["機器人IP", ip || "—"],
           ["控制器版本", item && item.version ? String(item.version) : "—"],
-          ["狀態", item && item.status ? String(item.status) : "未連接"]
+          ["狀態", statusText]
         ];
-        if (item && item.version_raw) {
-          fields.push(["get_version", String(item.version_raw)]);
-        }
         fields.forEach(function (pair) {
           var line = document.createElement("span");
           line.className = "cab-line";
@@ -1863,6 +2371,31 @@
           line.appendChild(value);
           button.appendChild(line);
         });
+        if (statusText === "已連接") {
+          var foot = document.createElement("span");
+          foot.className = "cab-status-foot";
+          var lead = document.createElement("span");
+          lead.className = "cab-status-lead";
+          lead.textContent = "請先查看";
+          var statusIcon = document.createElement("span");
+          statusIcon.className = "cab-status-icon";
+          statusIcon.setAttribute("role", "img");
+          statusIcon.setAttribute("aria-label", "錯誤訊息");
+          statusIcon.title = "錯誤訊息";
+          statusIcon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="8.2" r="1.15" fill="currentColor"/><path d="M12 11.2v5.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+          var statusMsg = document.createElement("span");
+          statusMsg.className = "cab-status-msg";
+          statusMsg.textContent = "錯誤訊息";
+          statusIcon.addEventListener("click", function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            paintCabErrorDetail(item);
+          });
+          foot.appendChild(lead);
+          foot.appendChild(statusIcon);
+          foot.appendChild(statusMsg);
+          button.appendChild(foot);
+        }
         button.addEventListener("click", () => {
           selectNetworkItem(button);
         });
@@ -1900,33 +2433,39 @@
       showConnectedActions(true);
     }
     function showCabChoices() {
+      restoreActionLabels();
       networkMode = "cab";
+      cabErrorIp = "";
+      setPowerEnableLocked(false);
+      deviceDisconnect.disabled = false;
+      deviceStatus.hidden = false;
       networkPanel.hidden = false;
       networkHeading.hidden = false;
+      networkHeading.classList.remove("cab-error-summary", "is-ok", "is-err");
+      networkHeading.textContent = "選擇電控柜網絡";
       networkList.hidden = false;
+      networkList.classList.remove("cab-error-list");
       networkName.hidden = true;
+      networkName.classList.remove("cab-error-detail");
+      networkName.textContent = "";
       selectedWifiName = "";
       selectedCabIp = "";
-      if (deviceLinked) showConnectedActions(true);
-      else showSelectActions(false);
+      showSelectActions(false);
       renderCabs([], "正在掃描…");
-      if (deviceLinked) showConnectedActions(true);
-      else showSelectActions(false);
       fetch(deviceBridge + "/api/cabinets")
         .then(function (response) { return response.json(); })
         .then(function (body) {
+          if (networkMode !== "cab") return;
           const items = (body && body.cabinets) || [];
           renderCabs(items, items.length ? "" : "沒有掃到電控柜");
-          if (deviceLinked) showConnectedActions(true);
-          else showSelectActions(false);
         })
         .catch(function () {
+          if (networkMode !== "cab") return;
           renderCabs([], "掃描失敗");
-          if (deviceLinked) showConnectedActions(true);
-          else showSelectActions(false);
         });
     }
     networkTab.addEventListener("click", () => {
+      if (networkTab.disabled) return;
       if (wifiConnected && wifiConnectedName) {
         if (networkMode === "wifi" && networkPanel.hidden && !deviceStop.hidden) {
           resetNetworkUi();
@@ -1942,6 +2481,7 @@
       showNetworkChoices();
     });
     cabinetTab.addEventListener("click", () => {
+      if (cabinetTab.disabled) return;
       if (!wifiConnected) {
         resetNetworkUi();
         deviceStatus.classList.add("danger");
@@ -1980,8 +2520,20 @@
       selectNetworkItem(items[next]);
     });
     deviceConnect.addEventListener("click", () => {
+      if (networkMode === "cab_error") {
+        refreshCabErrorDetail();
+        return;
+      }
+      if (networkMode === "power") {
+        submitPowerConfirm();
+        return;
+      }
       if (networkMode === "cab") {
         if (!selectedCabIp || deviceLinked) return;
+        var selectedBtn = networkItems().find(function (node) {
+          return node.classList.contains("is-selected");
+        });
+        if (selectedBtn && selectedBtn.getAttribute("data-selectable") === "false") return;
         deviceBusy = true;
         deviceStatus.classList.remove("danger");
         deviceStatus.classList.remove("live");
@@ -1993,6 +2545,7 @@
               var linkedIp = (state.ip && String(state.ip)) || selectedCabIp;
               selectedNetwork = { name: wifiConnectedName, ip: linkedIp };
               linkedCabIp = linkedIp;
+              resetCabErrorAcknowledged();
               addArmPickCab(wifiConnectedName || "", linkedIp);
               paintDevice(state);
               resetNetworkUi();
@@ -2051,6 +2604,15 @@
         });
     });
     deviceDisconnect.addEventListener("click", () => {
+      if (networkMode === "cab_error") {
+        leaveCabErrorDetail();
+        return;
+      }
+      if (networkMode === "power") {
+        leavePowerConfirmDetail();
+        return;
+      }
+      restoreActionLabels();
       resetNetworkUi();
     });
     deviceStop.addEventListener("click", () => {
@@ -2065,6 +2627,7 @@
             deviceBusy = false;
             selectedNetwork = null;
             selectedCabIp = "";
+            resetCabErrorAcknowledged();
             if (state && state.connected) {
               if (state) paintDevice(state);
               return;
@@ -2125,6 +2688,34 @@
         })
         .catch(function () {});
     }
+    if (powerTab) {
+      powerTab.addEventListener("click", function () {
+        if (deviceBusy) return;
+        var flags = currentTabActiveFlags();
+        var successorLocked = window.CabErrorLogic && window.CabErrorLogic.tabLockedBySuccessor
+          ? window.CabErrorLogic.tabLockedBySuccessor("power", flags)
+          : false;
+        if (successorLocked) {
+          deviceStatus.hidden = false;
+          deviceStatus.classList.add("danger");
+          deviceStatus.textContent = "請先撤銷後續步驟";
+          return;
+        }
+        var reason = powerBlockReason(lastDeviceState);
+        if (reason) {
+          deviceStatus.hidden = false;
+          deviceStatus.classList.add("danger");
+          deviceStatus.textContent = reason;
+          return;
+        }
+        if (networkMode === "power" && !networkPanel.hidden) {
+          leavePowerConfirmDetail();
+          return;
+        }
+        paintPowerConfirmDetail(lastDeviceState);
+      });
+    }
+    paintPowerEnableIcons(null);
     applyJointReadOnly();
     syncWifiCurrent();
     setInterval(syncWifiCurrent, 4000);

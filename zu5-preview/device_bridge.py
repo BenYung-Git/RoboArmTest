@@ -1,6 +1,7 @@
 """本機聯接服務。只聽 127.0.0.1:8766，由 Device 面板呼叫。"""
 import ctypes
 import json
+import os
 import re
 import socket
 import subprocess
@@ -17,6 +18,45 @@ PORT = 8766
 COMMAND_PORT = 10001
 STATUS_PORT = 10000
 JOG_SPEED = 10
+# TCP 10001 JSON power_on (1.5.13 doc basis: 未確認). Success when errorCode == "0".
+POWER_ON_CMD = {"cmdName": "power_on"}
+# TCP 10001 JSON power_off: JAKA TCP/IP V1.7.2 §6.2; 1.5.13 basis: 未確認.
+POWER_OFF_CMD = {"cmdName": "power_off"}
+POWER_STATUS_TIMEOUT_SEC = 15
+# Command socket default (connect / short cmds). Power uses longer temporary timeouts.
+COMMAND_SOCK_TIMEOUT_SEC = 2.0
+POWER_ON_RECV_TIMEOUT_SEC = 30.0
+POWER_OFF_RECV_TIMEOUT_SEC = 10.0
+
+
+def _error_msg_nonempty(error_msg):
+    if error_msg is None:
+        return False
+    if isinstance(error_msg, (list, tuple)):
+        return len(error_msg) > 0
+    return str(error_msg) != ""
+
+
+def cabinet_has_error(item):
+    """Same rules as cab_error_logic.js hasError. Backend must re-check before power_on."""
+    if not item:
+        return False
+    code = "" if item.get("errorCode") is None else str(item.get("errorCode"))
+    if code != "" and code != "0":
+        return True
+    if _error_msg_nonempty(item.get("errorMsg")):
+        return True
+    if str(item.get("errorSource") or "") == "local":
+        return True
+    return False
+
+
+def _robot_powered_is_on(value):
+    return value in (1, True, "1")
+
+
+def _robot_estop_active(value):
+    return value not in (None, 0, False, "0")
 _SSID_LINE = re.compile(r"^SSID\s+\d+\s*:\s*(.*)$")
 _AUTH_LINE = re.compile(r"^Authentication\s*:\s*(.*)$", re.IGNORECASE)
 _ENCRYPT_LINE = re.compile(r"^Encryption\s*:\s*(.*)$", re.IGNORECASE)
@@ -330,15 +370,33 @@ def _first_text(reply, *keys):
     return ""
 
 
+def _cabinet_item(ip, **overrides):
+    info = {
+        "name": "電控柜",
+        "ip": ip,
+        "robot_id": "",
+        "robot_name": "",
+        "version": "",
+        "version_raw": "",
+        "status": _cabinet_status(ip),
+        "errorSource": "",
+        "errorCode": "",
+        "errorMsg": "",
+        "selectable": True,
+    }
+    info.update(overrides)
+    return info
+
+
 def _query_cabinet_info(ip, timeout=1.2):
     sock = socket.socket()
     sock.settimeout(timeout)
+    reply = None
     try:
         sock.connect((ip, COMMAND_PORT))
         payload = json.dumps({"cmdName": "get_version"}, separators=(",", ":")).encode("utf-8")
         sock.sendall(payload)
         buffer = b""
-        reply = None
         while True:
             raw, buffer = take_json(buffer)
             if raw is not None:
@@ -350,29 +408,55 @@ def _query_cabinet_info(ip, timeout=1.2):
             if not chunk:
                 break
             buffer += chunk
-    except (OSError, json.JSONDecodeError):
-        return None
+    except OSError as error:
+        detail = str(error).strip() or "連線失敗"
+        return _cabinet_item(
+            ip,
+            errorSource="local",
+            errorCode="",
+            errorMsg=detail,
+            selectable=False,
+        )
+    except json.JSONDecodeError:
+        return _cabinet_item(
+            ip,
+            errorSource="local",
+            errorCode="",
+            errorMsg="連線失敗",
+            selectable=False,
+        )
     finally:
         try:
             sock.close()
         except OSError:
             pass
-    info = {
-        "name": "電控柜",
-        "ip": ip,
-        "robot_id": "",
-        "robot_name": "",
-        "version": "",
-        "version_raw": "",
-        "status": _cabinet_status(ip),
-    }
-    if reply is not None:
-        info["version_raw"] = json.dumps(reply, ensure_ascii=False, separators=(",", ":"))
-    if not reply or str(reply.get("errorCode", "1")) != "0":
-        return info
-    info["robot_id"] = _first_text(reply, "robot_id", "robotId", "serial", "serial_number", "sn")
-    info["robot_name"] = _first_text(reply, "robot_name", "robotName", "name")
-    info["version"] = _first_text(reply, "version", "controller_version", "controllerVersion")
+    if reply is None:
+        return _cabinet_item(
+            ip,
+            errorSource="local",
+            errorCode="",
+            errorMsg="連線失敗",
+            selectable=False,
+        )
+    info = _cabinet_item(ip, version_raw=json.dumps(reply, ensure_ascii=False, separators=(",", ":")))
+    # Keep controller originals even when errorCode is "0" (do not blank the three fields).
+    # Preserve list errorMsg when present; docs show strings, array shape is unconfirmed.
+    code = "" if reply.get("errorCode") is None else str(reply.get("errorCode"))
+    raw_msg = reply.get("errorMsg")
+    if raw_msg is None:
+        msg_value = ""
+    elif isinstance(raw_msg, (list, tuple)):
+        msg_value = list(raw_msg)
+    else:
+        msg_value = str(raw_msg)
+    info["errorSource"] = "command"
+    info["errorCode"] = code
+    info["errorMsg"] = msg_value
+    info["selectable"] = True
+    if code == "0":
+        info["robot_id"] = _first_text(reply, "robot_id", "robotId", "serial", "serial_number", "sn")
+        info["robot_name"] = _first_text(reply, "robot_name", "robotName", "name")
+        info["version"] = _first_text(reply, "version", "controller_version", "controllerVersion")
     return info
 
 
@@ -427,6 +511,12 @@ def cabinets_nearby():
         info = _query_cabinet_info(ip)
         if not info:
             return
+        try:
+            if ROBOT.ip == ip and ROBOT.command is not None:
+                with ROBOT.lock:
+                    ROBOT.apply_cab_error_item(info)
+        except NameError:
+            pass
         with lock:
             found.append(info)
 
@@ -439,14 +529,7 @@ def cabinets_nearby():
         worker.join(timeout=3.5)
     found.sort(key=lambda item: tuple(int(part) for part in item["ip"].split(".")))
     if not found and gateway:
-        found.append({
-            "name": "電控柜",
-            "ip": gateway,
-            "robot_id": "",
-            "robot_name": "",
-            "version": "",
-            "status": _cabinet_status(gateway),
-        })
+        found.append(_cabinet_item(gateway))
     return {"ok": True, "cabinets": found, "message": ""}
 
 
@@ -493,9 +576,58 @@ class RobotLink:
         self.enabled = None
         self.estop = None
         self.stop_status = threading.Event()
+        self.cab_error_source = ""
+        self.cab_error_code = ""
+        self.cab_error_msg = ""
+        self.cab_error_acknowledged = False
+        # After power recv timeout / JSON parse fail: drain before next transact.
+        self.command_needs_drain = False
+
+    def _cab_error_item(self):
+        return {
+            "errorSource": self.cab_error_source,
+            "errorCode": self.cab_error_code,
+            "errorMsg": self.cab_error_msg,
+        }
+
+    def apply_cab_error_item(self, item):
+        item = item or {}
+        self.cab_error_source = str(item.get("errorSource") or "")
+        self.cab_error_code = "" if item.get("errorCode") is None else str(item.get("errorCode"))
+        raw_msg = item.get("errorMsg")
+        if raw_msg is None:
+            self.cab_error_msg = ""
+        elif isinstance(raw_msg, (list, tuple)):
+            self.cab_error_msg = list(raw_msg)
+        else:
+            self.cab_error_msg = str(raw_msg)
+
+    def clear_cab_error_state(self):
+        self.cab_error_source = ""
+        self.cab_error_code = ""
+        self.cab_error_msg = ""
+        self.cab_error_acknowledged = False
+
+    def refresh_cab_error_snapshot(self):
+        """Read-only get_version on a side socket; updates ROBOT error snapshot."""
+        with self.lock:
+            ip = self.ip
+        if not ip:
+            return None
+        info = _query_cabinet_info(ip)
+        with self.lock:
+            if self.ip == ip:
+                self.apply_cab_error_item(info)
+        return info
+
+    def acknowledge_cab_error(self):
+        with self.lock:
+            self.cab_error_acknowledged = True
+            return self.snapshot()
 
     def snapshot(self):
         with self.lock:
+            cab_item = self._cab_error_item()
             return {
                 "connected": self.command is not None,
                 "fault": self.fault,
@@ -504,10 +636,16 @@ class RobotLink:
                 "errorCode": self.error_code,
                 "errorMsg": self.error_msg,
                 "read_only": True,
+                "power_read_only": False,
                 "joints": self.joints[:],
                 "powered": self.powered,
                 "enabled": self.enabled,
                 "estop": self.estop,
+                "cabErrorSource": self.cab_error_source,
+                "cabErrorCode": self.cab_error_code,
+                "cabErrorMsg": self.cab_error_msg,
+                "cabErrorAcknowledged": self.cab_error_acknowledged,
+                "hasCabError": cabinet_has_error(cab_item),
             }
 
     def close_all(self, message, fault):
@@ -520,6 +658,7 @@ class RobotLink:
                     pass
         self.command = None
         self.status = None
+        self.command_needs_drain = False
         self.ip = ""
         self.joints = [None] * 6
         self.powered = None
@@ -527,6 +666,7 @@ class RobotLink:
         self.estop = None
         self.message = message
         self.fault = fault
+        self.clear_cab_error_state()
         if not fault:
             self.error_code = ""
             self.error_msg = ""
@@ -547,10 +687,11 @@ class RobotLink:
             self.error_code = ""
             self.error_msg = ""
             command = socket.socket()
-            command.settimeout(2)
+            command.settimeout(COMMAND_SOCK_TIMEOUT_SEC)
             try:
                 command.connect((ip, COMMAND_PORT))
                 self.command = command
+                self.command_needs_drain = False
                 self.ip = ip
                 reply = self.transact({"cmdName": "get_joint_pos"})
             except OSError as error:
@@ -580,11 +721,16 @@ class RobotLink:
             joints = reply.get("joint_pos") or reply.get("position")
             if isinstance(joints, list) and len(joints) >= 6:
                 self.joints = [float(value) for value in joints[:6]]
-            self.message = "已聯接 " + ip
+            self.message = "已連接 " + ip
             self.fault = False
             self.error_code = "0"
             self.error_msg = ""
+            self.cab_error_acknowledged = False
             self.open_status(ip)
+        info = _query_cabinet_info(ip)
+        with self.lock:
+            if self.command is not None and self.ip == ip:
+                self.apply_cab_error_item(info)
         return self.snapshot()
 
     def open_status(self, ip):
@@ -651,21 +797,67 @@ class RobotLink:
                 if self.estop not in (None, 0, False):
                     extra.append("急停")
                 suffix = (" · " + "、".join(extra)) if extra else ""
-                self.message = "已聯接 " + self.ip + suffix
+                self.message = "已連接 " + self.ip + suffix
                 self.fault = bool(extra)
 
-    def transact(self, command):
+    def _drain_command_socket(self):
+        """Non-blocking discard of residual bytes after timeout/parse fail."""
+        sock = self.command
+        if sock is None:
+            self.command_needs_drain = False
+            return
+        try:
+            sock.settimeout(0)
+            while True:
+                try:
+                    chunk = sock.recv(65536)
+                except (BlockingIOError, InterruptedError, socket.timeout):
+                    break
+                except OSError:
+                    break
+                if not chunk:
+                    break
+        finally:
+            try:
+                if self.command is sock:
+                    sock.settimeout(COMMAND_SOCK_TIMEOUT_SEC)
+            except OSError:
+                pass
+            self.command_needs_drain = False
+
+    def transact(self, command, recv_timeout=None):
+        """Send one JSON cmd and read one JSON reply. recv_timeout None => default 2s."""
+        if self.command is None:
+            raise OSError("未連接")
+        if self.command_needs_drain:
+            self._drain_command_socket()
+        timeout = COMMAND_SOCK_TIMEOUT_SEC if recv_timeout is None else float(recv_timeout)
         payload = json.dumps(command, separators=(",", ":")).encode("utf-8")
-        self.command.sendall(payload)
-        buffer = b""
-        while True:
-            raw, buffer = take_json(buffer)
-            if raw is not None:
-                return json.loads(raw.decode("utf-8"))
-            chunk = self.command.recv(65536)
-            if not chunk:
-                raise OSError("控制器已關閉連線")
-            buffer += chunk
+        self.command.settimeout(timeout)
+        try:
+            self.command.sendall(payload)
+            buffer = b""
+            while True:
+                raw, buffer = take_json(buffer)
+                if raw is not None:
+                    try:
+                        return json.loads(raw.decode("utf-8"))
+                    except json.JSONDecodeError:
+                        self.command_needs_drain = True
+                        raise
+                chunk = self.command.recv(65536)
+                if not chunk:
+                    raise OSError("控制器已關閉連線")
+                buffer += chunk
+        except socket.timeout:
+            self.command_needs_drain = True
+            raise
+        finally:
+            try:
+                if self.command is not None:
+                    self.command.settimeout(COMMAND_SOCK_TIMEOUT_SEC)
+            except OSError:
+                pass
 
     def send(self, command):
         with self.lock:
@@ -675,7 +867,21 @@ class RobotLink:
                 return self.snapshot()
             try:
                 reply = self.transact(command)
-            except (OSError, json.JSONDecodeError):
+            except socket.timeout:
+                self.command_needs_drain = True
+                self.message = "指令逾時，未收到控制器回覆"
+                self.fault = True
+                self.error_code = ""
+                self.error_msg = ""
+                return self.snapshot()
+            except json.JSONDecodeError:
+                self.command_needs_drain = True
+                self.message = "回覆解析失敗"
+                self.fault = True
+                self.error_code = ""
+                self.error_msg = ""
+                return self.snapshot()
+            except OSError:
                 self.close_all("連線已中斷", True)
                 return self.snapshot()
             if not reply or str(reply.get("errorCode", "1")) != "0":
@@ -685,7 +891,7 @@ class RobotLink:
                 self.message = "指令未執行" + (("：" + detail) if detail else "")
                 self.fault = True
             else:
-                self.message = "已聯接 " + self.ip
+                self.message = "已連接 " + self.ip
                 self.fault = False
             return self.snapshot()
 
@@ -712,6 +918,211 @@ class RobotLink:
         with self.lock:
             self.close_all("未連接", False)
         return self.snapshot()
+
+    def wait_for_powered_on(self, timeout=POWER_STATUS_TIMEOUT_SEC):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            with self.lock:
+                if _robot_powered_is_on(self.powered):
+                    return True
+            time.sleep(0.2)
+        return False
+
+    def wait_for_powered_off(self, timeout=POWER_STATUS_TIMEOUT_SEC):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            with self.lock:
+                if not _robot_powered_is_on(self.powered):
+                    return True
+            time.sleep(0.2)
+        return False
+
+    def _power_safety_gate(self, verb):
+        """Shared pre-checks for power_on / power_off. Returns (ok, snapshot_or_none, http_code)."""
+        with self.lock:
+            if self.command is None:
+                self.message = "未連接"
+                self.fault = True
+                return False, self.snapshot(), 400
+            ip = self.ip
+        info = _query_cabinet_info(ip)
+        with self.lock:
+            if self.command is None or self.ip != ip:
+                self.message = "未連接"
+                self.fault = True
+                return False, self.snapshot(), 400
+            self.apply_cab_error_item(info)
+            if cabinet_has_error(info):
+                self.message = "存在錯誤訊息，拒絕" + verb
+                self.fault = True
+                return False, self.snapshot(), 400
+            if not self.cab_error_acknowledged:
+                self.message = "請先離開錯誤訊息畫面"
+                self.fault = True
+                return False, self.snapshot(), 400
+            if _robot_estop_active(self.estop):
+                self.message = "急停中，拒絕" + verb
+                self.fault = True
+                return False, self.snapshot(), 400
+            return True, None, 200
+
+    def _transact_ephemeral(self, ip, command, recv_timeout):
+        """Fresh TCP session for power cmds (same as successful one-shot probe).
+
+        Does not touch self.command — keeps the UI cabinet link alive.
+        """
+        payload = json.dumps(command, separators=(",", ":")).encode("utf-8")
+        sock = socket.socket()
+        sock.settimeout(COMMAND_SOCK_TIMEOUT_SEC)
+        try:
+            sock.connect((ip, COMMAND_PORT))
+            sock.settimeout(float(recv_timeout))
+            try:
+                sock.sendall(payload)
+                buffer = b""
+                while True:
+                    raw, buffer = take_json(buffer)
+                    if raw is not None:
+                        try:
+                            return json.loads(raw.decode("utf-8"))
+                        except json.JSONDecodeError:
+                            raise
+                    chunk = sock.recv(65536)
+                    if not chunk:
+                        raise OSError("控制器已關閉連線")
+                    buffer += chunk
+            except socket.timeout:
+                raise
+            finally:
+                try:
+                    sock.settimeout(COMMAND_SOCK_TIMEOUT_SEC)
+                except OSError:
+                    pass
+        finally:
+            try:
+                sock.close()
+            except OSError:
+                pass
+
+    def power_on(self):
+        ok, snap, code = self._power_safety_gate("上電")
+        if not ok:
+            return snap, code
+        with self.lock:
+            if _robot_powered_is_on(self.powered):
+                self.message = "已上電"
+                self.fault = False
+                self.error_code = "0"
+                return self.snapshot(), 400
+            ip = self.ip
+        # No automatic retry after timeout. Use ephemeral socket (not long-lived command).
+        try:
+            reply = self._transact_ephemeral(
+                ip, dict(POWER_ON_CMD), POWER_ON_RECV_TIMEOUT_SEC
+            )
+        except socket.timeout:
+            with self.lock:
+                self.message = "上電逾時，未收到控制器回覆"
+                self.fault = True
+                self.error_code = ""
+                self.error_msg = ""
+                return self.snapshot(), 400
+        except json.JSONDecodeError:
+            with self.lock:
+                self.message = "回覆解析失敗"
+                self.fault = True
+                self.error_code = ""
+                self.error_msg = ""
+                return self.snapshot(), 400
+        except OSError as exc:
+            # Side-socket failure must NOT tear down the main cabinet link.
+            print("power_on ephemeral OSError: %s" % exc, flush=True)
+            with self.lock:
+                self.message = "上電通訊失敗（主連線仍保留）"
+                self.fault = True
+                self.error_code = ""
+                self.error_msg = str(exc)
+                return self.snapshot(), 500
+        with self.lock:
+            if self.command is None or self.ip != ip:
+                self.message = "未連接"
+                self.fault = True
+                return self.snapshot(), 400
+            if not reply or str(reply.get("errorCode", "1")) != "0":
+                fail_code = str(reply.get("errorCode", "")) if reply else ""
+                self.error_code = fail_code
+                self.error_msg = str(reply.get("errorMsg", "")) if reply else ""
+                self.message = "上電指令失敗" + (("：" + fail_code) if fail_code else "")
+                self.fault = True
+                return self.snapshot(), 400
+            # Success: errorCode == "0" only. "power status" (key has space) is optional UX.
+            power_status = reply.get("power status")
+            self.powered = 1
+            self.error_code = "0"
+            self.error_msg = ""
+            extra = ""
+            if power_status is not None and str(power_status) != "":
+                extra = " · power status=" + str(power_status)
+            self.message = "已上電 " + self.ip + extra
+            self.fault = False
+            return self.snapshot(), 200
+
+    def power_off(self):
+        # cmdName power_off: JAKA TCP/IP V1.7.2 §6.2; 1.5.13 basis: 未確認.
+        ok, snap, code = self._power_safety_gate("斷電")
+        if not ok:
+            return snap, code
+        with self.lock:
+            if not _robot_powered_is_on(self.powered):
+                self.message = "未上電"
+                self.fault = False
+                self.error_code = "0"
+                return self.snapshot(), 400
+            ip = self.ip
+        try:
+            reply = self._transact_ephemeral(
+                ip, dict(POWER_OFF_CMD), POWER_OFF_RECV_TIMEOUT_SEC
+            )
+        except socket.timeout:
+            with self.lock:
+                self.message = "斷電逾時，未收到控制器回覆"
+                self.fault = True
+                self.error_code = ""
+                self.error_msg = ""
+                return self.snapshot(), 400
+        except json.JSONDecodeError:
+            with self.lock:
+                self.message = "回覆解析失敗"
+                self.fault = True
+                self.error_code = ""
+                self.error_msg = ""
+                return self.snapshot(), 400
+        except OSError as exc:
+            print("power_off ephemeral OSError: %s" % exc, flush=True)
+            with self.lock:
+                self.message = "斷電通訊失敗（主連線仍保留）"
+                self.fault = True
+                self.error_code = ""
+                self.error_msg = str(exc)
+                return self.snapshot(), 500
+        with self.lock:
+            if self.command is None or self.ip != ip:
+                self.message = "未連接"
+                self.fault = True
+                return self.snapshot(), 400
+            if not reply or str(reply.get("errorCode", "1")) != "0":
+                fail_code = str(reply.get("errorCode", "")) if reply else ""
+                self.error_code = fail_code
+                self.error_msg = str(reply.get("errorMsg", "")) if reply else ""
+                self.message = "斷電指令失敗" + (("：" + fail_code) if fail_code else "")
+                self.fault = True
+                return self.snapshot(), 400
+            self.powered = 0
+            self.error_code = "0"
+            self.error_msg = ""
+            self.message = "已斷電 " + self.ip
+            self.fault = False
+            return self.snapshot(), 200
 
 
 ROBOT = RobotLink()
@@ -763,6 +1174,21 @@ class Handler(BaseHTTPRequestHandler):
             self.end_json(ROBOT.connect(str(body.get("ip", ""))))
         elif path == "/api/disconnect":
             self.end_json(ROBOT.disconnect())
+        elif path == "/api/cab-error/ack":
+            self.end_json(ROBOT.acknowledge_cab_error())
+        elif path == "/api/power":
+            action = str(body.get("action", "")).strip().lower()
+            if action == "on":
+                state, code = ROBOT.power_on()
+                self.end_json(state, code)
+            elif action == "off":
+                state, code = ROBOT.power_off()
+                self.end_json(state, code)
+            else:
+                state = ROBOT.snapshot()
+                state["message"] = "僅支援 action=on 或 action=off"
+                state["fault"] = True
+                self.end_json(state, 400)
         elif path == "/api/jog" or path == "/api/stop":
             state = ROBOT.snapshot()
             state["message"] = "只讀模式"
