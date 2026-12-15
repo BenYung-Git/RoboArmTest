@@ -2253,9 +2253,11 @@
           paintDevice(state || {});
           // 成功只看 errorCode === "0"；"power status" 僅隨 message 顯示。
           if (code === "0" && !(state && state.fault)) {
+            // 成功：只讓上電 icon 變色；底欄兩鈕收起，直到再點上電 icon。
+            leavePowerConfirmDetail();
+            deviceStatus.hidden = true;
+            deviceStatus.textContent = "";
             deviceStatus.classList.remove("danger");
-            deviceStatus.textContent = msg || (action === "off" ? "已斷電" : "已上電");
-            paintPowerConfirmDetail(state || {});
             return;
           }
           deviceStatus.classList.add("danger");
