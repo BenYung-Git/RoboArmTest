@@ -47,14 +47,15 @@
     return powerTabBlockReason(opts) === "";
   }
 
-  // 變色狀態旗標（使能由呼叫端傳入；目前恒 false）。
+  // 變色狀態旗標。使能僅在已上電時算 active（未上電時不鎖電控柜／網絡）。
   function tabActiveFlags(state) {
     var s = state || {};
+    var powered = isOnFlag(s.powered);
     return {
       network: Boolean(s.networkLive),
       cabinet: Boolean(s.cabinetLive),
-      power: isOnFlag(s.powered),
-      enable: Boolean(s.enableActive)
+      power: powered,
+      enable: powered && isOnFlag(s.enableActive)
     };
   }
 
@@ -69,11 +70,53 @@
     return false;
   }
 
+  // 前一步尚未完成 → 本 icon 鎖定（default 灰；網絡無前置）。
+  // 網絡連線成功 → 電控柜解鎖；電控柜連線 → 上電解鎖；上電 → 使能解鎖。
+  // 例外：電控柜已連線（cabinetLive）時，即使 Wi‑Fi 狀態短暫讀成未連，也不鎖電控柜
+  // （否則「未上電但已連柜」會被誤鎖成灰，點不到錯誤訊息／中斷）。
+  function tabLockedByPredecessor(tabId, flags) {
+    var idx = TAB_ORDER.indexOf(tabId);
+    if (idx <= 0) return false;
+    var f = flags || {};
+    if (f[TAB_ORDER[idx - 1]]) return false;
+    if (tabId === "cabinet" && f.cabinet) return false;
+    return true;
+  }
+
+  function tabPredecessorBlockReason(tabId) {
+    if (tabId === "cabinet") return "請先連接網絡";
+    if (tabId === "power") return "尚未連接電控柜";
+    if (tabId === "enable") return "請先上電";
+    return "";
+  }
+
+  // 使能鈕 allow：須已上電；已使能不鎖（可進斷能確認畫面）。
+  function enableTabBlockReason(opts) {
+    var state = opts || {};
+    var base = powerTabBlockReason(state);
+    if (base) return base;
+    if (!isOnFlag(state.powered)) return "請先上電";
+    return "";
+  }
+
+  function enableTabAllowed(opts) {
+    return enableTabBlockReason(opts) === "";
+  }
+
   // 底欄主按鈕文案／action（不出現控制器 cmd 字串）。
   function powerConfirmActions(powered) {
     var on = isOnFlag(powered);
     return {
       primaryLabel: on ? "斷電" : "上電",
+      primaryAction: on ? "off" : "on",
+      leaveLabel: "離開"
+    };
+  }
+
+  function enableConfirmActions(enabled) {
+    var on = isOnFlag(enabled);
+    return {
+      primaryLabel: on ? "斷能" : "使能",
       primaryAction: on ? "off" : "on",
       leaveLabel: "離開"
     };
@@ -88,6 +131,48 @@
     if (o.action === "off") return false;
     return prev;
   }
+
+  function enableIconAfterReply(opts) {
+    var o = opts || {};
+    var prev = isOnFlag(o.previousEnabled);
+    if (String(o.errorCode) !== "0") return prev;
+    if (o.action === "on") return true;
+    if (o.action === "off") return false;
+    return prev;
+  }
+
+  // 階段 A：J1–J6 面板鎖定。
+  // demoSelected（外觀預覽選 Zu 5 Demo）→ 永遠不鎖；否則已連 → 須已使能且非 fault。
+  function jointPanelLocked(opts) {
+    var o = opts || {};
+    if (o.demoSelected) return false;
+    if (!o.linked) return false;
+    if (o.fault) return true;
+    if (!isOnFlag(o.enabled)) return true;
+    return false;
+  }
+
+  // 階段 A：已連真機時不送運動 API（含外觀解鎖後）。Demo 本機操作亦不送。
+  function phaseAAllowDeviceMotion() {
+    return false;
+  }
+
+  var JOINT_PANEL_NOTE_ENABLE_FIRST = "請先使能";
+  var JOINT_PANEL_NOTE_PHASE_A = "點動尚未開放（階段 A）";
+  var JOINT_PANEL_NOTE_FAULT = "故障中，點動已鎖定";
+  // 相容舊常數名
+  var JOINT_PANEL_PHASE_A_NOTE = JOINT_PANEL_NOTE_PHASE_A;
+
+  // 回傳提示文案；Demo 或未連線回傳 ""（呼叫端應隱藏）。
+  function jointPanelNote(opts) {
+    var o = opts || {};
+    if (o.demoSelected) return "";
+    if (!o.linked) return "";
+    if (o.fault) return JOINT_PANEL_NOTE_FAULT;
+    if (!isOnFlag(o.enabled)) return JOINT_PANEL_NOTE_ENABLE_FIRST;
+    return JOINT_PANEL_NOTE_PHASE_A;
+  }
+
 
   function buildErrorCards(item) {
     if (!hasError(item)) {
@@ -152,10 +237,23 @@
     powerEnableIconsLocked: powerEnableIconsLocked,
     powerTabBlockReason: powerTabBlockReason,
     powerTabAllowed: powerTabAllowed,
+    enableTabBlockReason: enableTabBlockReason,
+    enableTabAllowed: enableTabAllowed,
     tabActiveFlags: tabActiveFlags,
     tabLockedBySuccessor: tabLockedBySuccessor,
+    tabLockedByPredecessor: tabLockedByPredecessor,
+    tabPredecessorBlockReason: tabPredecessorBlockReason,
     powerConfirmActions: powerConfirmActions,
+    enableConfirmActions: enableConfirmActions,
     powerIconPoweredAfterReply: powerIconPoweredAfterReply,
+    enableIconAfterReply: enableIconAfterReply,
+    jointPanelLocked: jointPanelLocked,
+    jointPanelNote: jointPanelNote,
+    phaseAAllowDeviceMotion: phaseAAllowDeviceMotion,
+    JOINT_PANEL_NOTE_ENABLE_FIRST: JOINT_PANEL_NOTE_ENABLE_FIRST,
+    JOINT_PANEL_NOTE_PHASE_A: JOINT_PANEL_NOTE_PHASE_A,
+    JOINT_PANEL_NOTE_FAULT: JOINT_PANEL_NOTE_FAULT,
+    JOINT_PANEL_PHASE_A_NOTE: JOINT_PANEL_PHASE_A_NOTE,
     buildErrorCards: buildErrorCards,
     msgNonEmpty: msgNonEmpty
   };

@@ -211,6 +211,65 @@ function testSuccessorLock() {
   assert.strictEqual(logic.tabLockedBySuccessor("cabinet", enabled), true);
   assert.strictEqual(logic.tabLockedBySuccessor("network", enabled), true);
   assert.strictEqual(logic.tabLockedBySuccessor("enable", enabled), false);
+
+  // 未上電時即使 enabled 殘留也不應鎖電控柜
+  var staleEnable = logic.tabActiveFlags({
+    networkLive: true,
+    cabinetLive: true,
+    powered: 0,
+    enableActive: 1
+  });
+  assert.strictEqual(staleEnable.power, false);
+  assert.strictEqual(staleEnable.enable, false);
+  assert.strictEqual(logic.tabLockedBySuccessor("cabinet", staleEnable), false);
+  assert.strictEqual(logic.tabLockedBySuccessor("network", staleEnable), true);
+}
+
+function testPredecessorLock() {
+  var none = logic.tabActiveFlags({
+    networkLive: false,
+    cabinetLive: false,
+    powered: 0,
+    enableActive: false
+  });
+  // default：僅網絡無前置鎖；其餘灰
+  assert.strictEqual(logic.tabLockedByPredecessor("network", none), false);
+  assert.strictEqual(logic.tabLockedByPredecessor("cabinet", none), true);
+  assert.strictEqual(logic.tabLockedByPredecessor("power", none), true);
+  assert.strictEqual(logic.tabLockedByPredecessor("enable", none), true);
+  assert.strictEqual(logic.tabPredecessorBlockReason("cabinet"), "請先連接網絡");
+
+  var wifiOnly = logic.tabActiveFlags({
+    networkLive: true,
+    cabinetLive: false,
+    powered: 0,
+    enableActive: false
+  });
+  // 網絡連線成功 → 電控柜解鎖；上電／使能仍鎖
+  assert.strictEqual(logic.tabLockedByPredecessor("cabinet", wifiOnly), false);
+  assert.strictEqual(logic.tabLockedByPredecessor("power", wifiOnly), true);
+  assert.strictEqual(logic.tabLockedByPredecessor("enable", wifiOnly), true);
+  assert.strictEqual(logic.tabLockedBySuccessor("cabinet", wifiOnly), false);
+
+  var cabLinked = logic.tabActiveFlags({
+    networkLive: true,
+    cabinetLive: true,
+    powered: 0,
+    enableActive: false
+  });
+  assert.strictEqual(logic.tabLockedByPredecessor("power", cabLinked), false);
+  assert.strictEqual(logic.tabLockedByPredecessor("enable", cabLinked), true);
+
+  // 已連電控柜但 Wi‑Fi 狀態讀成未連、且未上電：電控柜不可因前置鎖變灰
+  var cabLinkedWifiGap = logic.tabActiveFlags({
+    networkLive: false,
+    cabinetLive: true,
+    powered: 0,
+    enableActive: false
+  });
+  assert.strictEqual(cabLinkedWifiGap.power, false);
+  assert.strictEqual(logic.tabLockedByPredecessor("cabinet", cabLinkedWifiGap), false);
+  assert.strictEqual(logic.tabLockedBySuccessor("cabinet", cabLinkedWifiGap), false);
 }
 
 function testPowerConfirmActions() {
@@ -220,6 +279,52 @@ function testPowerConfirmActions() {
   assert.strictEqual(offState.leaveLabel, "離開");
   var onState = logic.powerConfirmActions(1);
   assert.strictEqual(onState.primaryLabel, "斷電");
+  assert.strictEqual(onState.primaryAction, "off");
+  assert.strictEqual(onState.leaveLabel, "離開");
+}
+
+function testEnableTabAllowRules() {
+  assert.strictEqual(
+    logic.enableTabBlockReason({
+      viewLocked: false,
+      linked: true,
+      leftErrorView: true,
+      estop: 0,
+      powered: 0
+    }),
+    "請先上電"
+  );
+  assert.strictEqual(
+    logic.enableTabAllowed({
+      viewLocked: false,
+      linked: true,
+      leftErrorView: true,
+      estop: 0,
+      powered: 1
+    }),
+    true
+  );
+  // 已使能不鎖頂部（可開斷能確認）
+  assert.strictEqual(
+    logic.enableTabAllowed({
+      viewLocked: false,
+      linked: true,
+      leftErrorView: true,
+      estop: 0,
+      powered: 1,
+      enabled: 1
+    }),
+    true
+  );
+}
+
+function testEnableConfirmActions() {
+  var offState = logic.enableConfirmActions(0);
+  assert.strictEqual(offState.primaryLabel, "使能");
+  assert.strictEqual(offState.primaryAction, "on");
+  assert.strictEqual(offState.leaveLabel, "離開");
+  var onState = logic.enableConfirmActions(1);
+  assert.strictEqual(onState.primaryLabel, "斷能");
   assert.strictEqual(onState.primaryAction, "off");
   assert.strictEqual(onState.leaveLabel, "離開");
 }
@@ -246,9 +351,62 @@ function testPowerIconAfterReply() {
 function testNoControlCommandsInModule() {
   var src = require("fs").readFileSync(require("path").join(__dirname, "cab_error_logic.js"), "utf8");
   // Tab id may use "enable"; ban controller cmd-like tokens only.
-  ["power_on", "power_off", "enable_robot", "jog", "get_robot_state_with_write_back"].forEach(function (token) {
+  ["power_on", "power_off", "enable_robot", "disable_robot", "jog", "get_robot_state_with_write_back"].forEach(function (token) {
     assert.strictEqual(src.indexOf(token), -1, "must not mention " + token);
   });
+}
+
+function testJointPanelPhaseALock() {
+  // 未連電控柜：不鎖（本機 demo）
+  assert.strictEqual(logic.jointPanelLocked({ linked: false, enabled: 0, fault: false }), false);
+  // 未使能鎖定
+  assert.strictEqual(logic.jointPanelLocked({ linked: true, enabled: 0, fault: false }), true);
+  // 使能解鎖
+  assert.strictEqual(logic.jointPanelLocked({ linked: true, enabled: 1, fault: false }), false);
+  // 斷能重鎖
+  assert.strictEqual(logic.jointPanelLocked({ linked: true, enabled: 0, fault: false }), true);
+  // fault 重鎖（即使已使能）
+  assert.strictEqual(logic.jointPanelLocked({ linked: true, enabled: 1, fault: true }), true);
+  // 階段 A：已連真機亦不允許送運動指令
+  assert.strictEqual(logic.phaseAAllowDeviceMotion(), false);
+  assert.strictEqual(logic.JOINT_PANEL_NOTE_PHASE_A, "點動尚未開放（階段 A）");
+  assert.strictEqual(logic.JOINT_PANEL_PHASE_A_NOTE, "點動尚未開放（階段 A）");
+}
+
+function testJointPanelNoteCopy() {
+  assert.strictEqual(logic.jointPanelNote({ linked: false, enabled: 0, fault: false }), "");
+  assert.strictEqual(logic.jointPanelNote({ linked: true, enabled: 0, fault: false }), "請先使能");
+  assert.strictEqual(logic.jointPanelNote({ linked: true, enabled: 1, fault: false }), "點動尚未開放（階段 A）");
+  assert.strictEqual(logic.jointPanelNote({ linked: true, enabled: 1, fault: true }), "故障中，點動已鎖定");
+  assert.strictEqual(logic.jointPanelNote({ linked: true, enabled: 0, fault: true }), "故障中，點動已鎖定");
+  assert.strictEqual(logic.JOINT_PANEL_NOTE_ENABLE_FIRST, "請先使能");
+  assert.strictEqual(logic.JOINT_PANEL_NOTE_FAULT, "故障中，點動已鎖定");
+  // Demo：不顯示提示
+  assert.strictEqual(logic.jointPanelNote({ demoSelected: true, linked: true, enabled: 0, fault: false }), "");
+  assert.strictEqual(logic.jointPanelNote({ demoSelected: true, linked: true, enabled: 1, fault: true }), "");
+}
+
+function testJointPanelDemoAlwaysUnlocked() {
+  var cases = [
+    { linked: false, enabled: 0, fault: false },
+    { linked: true, enabled: 0, fault: false },
+    { linked: true, enabled: 1, fault: false },
+    { linked: true, enabled: 1, fault: true }
+  ];
+  cases.forEach(function (base) {
+    var opts = Object.assign({ demoSelected: true }, base);
+    assert.strictEqual(logic.jointPanelLocked(opts), false, JSON.stringify(opts));
+    assert.strictEqual(logic.jointPanelNote(opts), "", JSON.stringify(opts));
+  });
+  assert.strictEqual(logic.phaseAAllowDeviceMotion(), false);
+}
+
+function testPhaseANoJogInIndexHold() {
+  var src = require("fs").readFileSync(require("path").join(__dirname, "index.html"), "utf8");
+  // deviceHold 不得再 POST /api/jog（階段 A）
+  assert.ok(src.indexOf("階段 A：永不送 /api/jog") >= 0 || src.indexOf("階段 A：已連真機") >= 0);
+  assert.ok(src.indexOf('devicePost("/api/jog"') < 0, "index must not call /api/jog in phase A");
+  assert.ok(src.indexOf('devicePost("/api/stop"') < 0, "index must not call /api/stop in phase A");
 }
 
 function run() {
@@ -262,9 +420,16 @@ function run() {
   testLeaveRecoversWhenErrorClears();
   testPowerEnableIconLock();
   testPowerTabAllowRules();
+  testEnableTabAllowRules();
   testSuccessorLock();
+  testPredecessorLock();
   testPowerConfirmActions();
+  testEnableConfirmActions();
   testPowerIconAfterReply();
+  testJointPanelPhaseALock();
+  testJointPanelNoteCopy();
+  testJointPanelDemoAlwaysUnlocked();
+  testPhaseANoJogInIndexHold();
   testNoControlCommandsInModule();
   console.log("ok");
 }

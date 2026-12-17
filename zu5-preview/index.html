@@ -24,6 +24,54 @@
     }
     #view { position: relative; flex: 1 1 auto; min-width: 0; height: 100%; }
     #view canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    #device button.link-check-btn {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      z-index: 4;
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      color: #4ea1ff;
+      box-shadow: none;
+    }
+    #device button.link-check-btn:hover:not(:disabled) {
+      color: #7cbcff;
+    }
+    #device button.link-check-btn svg {
+      width: 22px;
+      height: 22px;
+      display: block;
+    }
+    #device button.link-check-btn:disabled {
+      color: #3a5570;
+      background: transparent;
+      border: 0;
+      box-shadow: none;
+      cursor: default;
+    }
+    .link-check-status {
+      position: absolute;
+      top: 14px;
+      left: 50px;
+      z-index: 4;
+      margin: 0;
+      padding: 5px 9px;
+      border-radius: 7px;
+      border: 1px solid #1d6d72;
+      background: rgba(8, 49, 46, 0.96);
+      color: #9af6ff;
+      font-size: 12px;
+      line-height: 1.3;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    .link-check-status[hidden] { display: none; }
     #raw {
       width: 460px;
       flex: 0 0 460px;
@@ -72,10 +120,54 @@
     .spec { margin: 4px 0 14px; color: var(--muted); font-size: 12.5px; }
     .row { margin: 0 0 10px; }
     .row-top {
-      display: flex;
-      justify-content: space-between;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      align-items: center;
       font-size: 12.5px;
       margin-bottom: 3px;
+    }
+    .row-top > :first-child { justify-self: start; }
+    .row-top > .deg { justify-self: end; }
+    .joint-pm-limit {
+      justify-self: center;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .joint-pm-limit input[type="number"] {
+      width: 36px;
+      padding: 1px 2px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: #fff;
+      font: inherit;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
+      text-align: center;
+    }
+    .jog-hold-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 0 0 10px;
+      font-size: 12.5px;
+    }
+    .jog-hold-row input[type="number"] {
+      width: 64px;
+      padding: 4px 6px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+      font: inherit;
+      font-size: 12.5px;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
     }
     .deg { font-variant-numeric: tabular-nums; color: var(--muted); }
     input[type="range"] {
@@ -256,6 +348,7 @@
       box-shadow: 0 0 10px rgba(80, 230, 255, 0.7);
     }
     .phone-screen {
+      position: relative;
       height: calc(100% - 24px);
       display: flex;
       flex-direction: column;
@@ -324,10 +417,12 @@
     #device button.phone-tab.is-live svg {
       filter: drop-shadow(0 0 4px rgba(57, 255, 136, 0.65));
     }
-    #device button.phone-tab#powerTab.is-powered {
+    #device button.phone-tab#powerTab.is-powered,
+    #device button.phone-tab#enableTab.is-enabled {
       color: #39ff88;
     }
-    #device button.phone-tab#powerTab.is-powered svg {
+    #device button.phone-tab#powerTab.is-powered svg,
+    #device button.phone-tab#enableTab.is-enabled svg {
       filter: drop-shadow(0 0 4px rgba(57, 255, 136, 0.65));
     }
     .joint-readonly-note {
@@ -500,6 +595,19 @@
       overflow-x: hidden;
       overflow-y: auto;
     }
+    /* 電控柜 item list：佔滿 networkPanel 剩餘高度（下緣在 footer／commandBar 之上），內容超出時 list 內捲動 */
+    #networkList:has(.network-item.cab-item) {
+      height: auto;
+      max-height: none;
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+    }
+    /* 電控柜清單顯示時，空的 deviceStatus 不佔位，讓 list 更貼近 commandBar 上緣 */
+    #networkPanel:has(.network-item.cab-item) + #deviceStatus:empty {
+      display: none;
+    }
     #networkList .cab-error-card {
       margin: 0;
       padding: 10px 10px;
@@ -583,11 +691,68 @@
     }
     #deviceStatus.live { color: #5dffe8; }
     #deviceStatus.danger { color: #ff5d73; }
+    /* 底部固定區：貼 phone-screen 底；commandBar 隱藏時仍佔位，messageBar 不上移 */
+    .phone-flow-footer {
+      margin-top: auto;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-top: 8px;
+    }
     .phone-actions {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 8px;
+      margin-top: 0;
+      min-height: 42px;
+      align-content: start;
+    }
+    .phone-actions[hidden] {
+      display: none !important;
+    }
+    #flowMessageBar {
+      box-sizing: border-box;
+      margin-top: 0;
+      flex-shrink: 0;
+      min-height: 36px;
+      height: 36px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #132022;
+      color: #9eb0ae;
+      font-size: 12.5px;
+      line-height: 20px;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    #flowMessageBar.is-info {
+      background: #153047;
+      color: #9ec9ef;
+    }
+    #flowMessageBar.is-success {
+      background: #143528;
+      color: #7ddea8;
+    }
+    #flowMessageBar.is-error {
+      background: #3a1218;
+      color: #ff8a9a;
+    }
+    .flow-cab-error-block {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 8px;
+      width: 100%;
+      text-align: left;
+    }
+    #device button.flow-cab-resolve-btn {
+      width: 100%;
       margin-top: 4px;
+      background: #5dffe8;
+      border-color: #5dffe8;
+      color: #041014;
     }
     #device button {
       border-radius: 10px;
@@ -640,8 +805,12 @@
       <option value="demo" selected>Zu 5 Demo (Default)</option>
     </select>
     <p class="spec">六軸協作臂 · 臂展 954 mm · 負載 5 kg · 自重 23 kg</p>
-    <p id="jointReadOnlyNote" class="joint-readonly-note">只讀模式</p>
+    <p id="jointReadOnlyNote" class="joint-readonly-note" hidden>點動尚未開放（階段 A）</p>
     <div id="sliders"></div>
+    <label class="jog-hold-row" for="jogMaxHoldSec">
+      <span>關節最長按住秒數</span>
+      <input id="jogMaxHoldSec" type="number" min="1" max="60" step="1" inputmode="numeric" />
+    </label>
     <div class="poses" id="poses"></div>
     <label class="toggle demo-toggle"><input id="demo" type="checkbox" /> 標準示範</label>
     <div class="row demo-speed">
@@ -671,12 +840,21 @@
   <aside id="device" aria-label="Device">
     <div class="phone-cam" aria-hidden="true"></div>
     <div class="phone-screen">
+      <button type="button" id="linkCheckBtn" class="link-check-btn" title="檢查連線" aria-label="檢查連線">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20 12a8 8 0 0 0-13.7-5.7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+          <path d="M6.3 3.8v3.7H10" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M4 12a8 8 0 0 0 13.7 5.7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+          <path d="M17.7 20.2v-3.7H14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+      <p id="linkCheckStatus" class="link-check-status" hidden>連線檢查中 .....</p>
       <p class="phone-kicker">電控柜連接器</p>
       <div class="phone-tabs" aria-label="電控柜分頁">
         <button type="button" id="networkTab" class="phone-tab"><span class="network-tip" id="networkTip" hidden></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 11.4a8.2 8.2 0 0 1 11.6 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M4.5 14a5 5 0 0 1 6.6 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="7.8" cy="17" r="1.15" fill="currentColor"/><text class="network-unknown" x="16.2" y="17.4" fill="currentColor" font-size="12" font-weight="700" text-anchor="middle">?</text></svg>網絡</button>
-        <button type="button" id="cabinetTab" class="phone-tab"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v19" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="14.2" y="10.2" width="1.6" height="3.6" rx="0.5" fill="currentColor"/><path d="M7.2 6.2h2.8M7.2 9h2.8M7.2 11.8h2.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M6.2 21.5v1.2M17.8 21.5v1.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>電控柜</button>
-        <button type="button" id="powerTab" class="phone-tab" aria-label="上電"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M7.2 7a7 7 0 1 0 9.6 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>上電</button>
-        <button type="button" id="enableTab" class="phone-tab" aria-label="使能"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16" cy="12" r="2.2" fill="currentColor"/></svg>使能</button>
+        <button type="button" id="cabinetTab" class="phone-tab is-locked" aria-disabled="true" title="請先連接網絡"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v19" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="14.2" y="10.2" width="1.6" height="3.6" rx="0.5" fill="currentColor"/><path d="M7.2 6.2h2.8M7.2 9h2.8M7.2 11.8h2.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M6.2 21.5v1.2M17.8 21.5v1.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>電控柜</button>
+        <button type="button" id="powerTab" class="phone-tab is-locked" aria-label="上電" aria-disabled="true" title="尚未連接電控柜"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M7.2 7a7 7 0 1 0 9.6 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>上電</button>
+        <button type="button" id="enableTab" class="phone-tab is-locked" aria-label="使能" aria-disabled="true" title="請先上電"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16" cy="12" r="2.2" fill="currentColor"/></svg>使能</button>
       </div>
       <div id="networkPanel" hidden>
         <p id="networkHeading">選擇電控柜網絡</p>
@@ -684,10 +862,13 @@
         <p id="networkName" hidden></p>
       </div>
       <p id="deviceStatus"></p>
-      <div class="phone-actions">
-        <button type="button" id="deviceConnect" hidden>連接</button>
-        <button type="button" id="deviceStop" hidden>中斷</button>
-        <button type="button" id="deviceDisconnect" hidden>離開</button>
+      <div class="phone-flow-footer">
+        <div class="phone-actions" id="flowCommandBarHost">
+          <button type="button" id="deviceConnect" hidden>連接</button>
+          <button type="button" id="deviceStop" hidden>中斷</button>
+          <button type="button" id="deviceDisconnect" hidden>離開</button>
+        </div>
+        <div id="flowMessageBar" class="flow-message-bar" aria-live="polite"></div>
       </div>
     </div>
   </aside>
@@ -743,6 +924,9 @@
     const deg2rad = THREE.MathUtils.degToRad;
     const rad2deg = THREE.MathUtils.radToDeg;
     const angles = POSES.lift.deg.slice();
+    // Demo／真機角度分離：切換外觀預覽選項時各自還原，互不污染。
+    let demoAngles = angles.slice();
+    let robotAngles = null;
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xddd9d0);
@@ -1114,6 +1298,7 @@
         text += " · 警告 · " + reasons.join(" · ") + "，停止移動";
       }
       reachEl.textContent = text;
+      paintJointEnds();
     }
     function onSliderGrid(index, value, towardHigher) {
       const min = Number(inputs[index].dataset.limitMin);
@@ -1122,8 +1307,19 @@
       const count = towardHigher ? Math.floor(steps + 1e-6) : Math.ceil(steps - 1e-6);
       return Math.round((min + count * step) * 1000) / 1000;
     }
+    function rememberDemoAnglesIfNeeded() {
+      if (window.isArmPickDemoNow && window.isArmPickDemoNow()) {
+        demoAngles = angles.slice();
+      }
+    }
     function acceptAngles(next) {
       const previous = angles.slice();
+      if (window.isArmPickDemoNow && window.isArmPickDemoNow()) {
+        [1, 2].forEach(function (index) {
+          var range = effectiveJointMinMax(index);
+          next[index] = Math.min(range.max, Math.max(range.min, next[index]));
+        });
+      }
       if (next.every((value, i) => Math.abs(value - previous[i]) <= 1e-4)) return !safetyStop;
       angles.splice(0, angles.length, ...next);
       const state = measurePose();
@@ -1132,6 +1328,7 @@
         paintReadout(state);
         restoreSliderLimits();
         paintJointEnds();
+        rememberDemoAnglesIfNeeded();
         return true;
       }
       const blocked = { frame: state.frameDanger, reach: state.reachDanger };
@@ -1173,6 +1370,7 @@
         else if (next[index] < angles[index]) input.min = String(angles[index]);
       }
       paintJointEnds();
+      rememberDemoAnglesIfNeeded();
       return false;
     }
 
@@ -1184,6 +1382,116 @@
     const jointHeld = Array(JOINTS.length).fill(false);
     const jointIdle = Array(JOINTS.length).fill(0);
     const JOINT_DEG_PER_SEC = 20;
+    const JOG_MAX_HOLD_SEC = 20;
+    const J2_MARGIN_DEG = 20;
+    const J3_MARGIN_DEG = 20;
+    let j2MarginSettingDeg = J2_MARGIN_DEG;
+    let j3MarginSettingDeg = J3_MARGIN_DEG;
+    const jogMaxHoldSecInput = document.getElementById("jogMaxHoldSec");
+    function jointTravelMinMaxDeg(index) {
+      var joint = JOINTS[index];
+      return {
+        min: rad2deg(joint.lower),
+        max: rad2deg(joint.upper)
+      };
+    }
+    function jointMarginMaxDeg(index) {
+      var travel = jointTravelMinMaxDeg(index);
+      return (travel.max - travel.min) / 2;
+    }
+    function clampJ2MarginDeg(value) {
+      var n = Number(value);
+      var maxMargin = jointMarginMaxDeg(1);
+      if (!Number.isFinite(n)) return J2_MARGIN_DEG;
+      if (n < 0) return 0;
+      if (n > maxMargin) return maxMargin;
+      return n;
+    }
+    function clampJ3MarginDeg(value) {
+      var n = Number(value);
+      var maxMargin = jointMarginMaxDeg(2);
+      if (!Number.isFinite(n)) return J3_MARGIN_DEG;
+      if (n < 0) return 0;
+      if (n > maxMargin) return maxMargin;
+      return n;
+    }
+    function jointMarginSetting(index) {
+      if (index === 1) return j2MarginSettingDeg;
+      if (index === 2) return j3MarginSettingDeg;
+      return null;
+    }
+    function effectiveJointMinMax(index) {
+      var demoMode = Boolean(window.isArmPickDemoNow && window.isArmPickDemoNow());
+      var margin = jointMarginSetting(index);
+      var travel = jointTravelMinMaxDeg(index);
+      if (demoMode && margin != null) {
+        return { min: travel.min + margin, max: travel.max - margin };
+      }
+      var input = inputs[index];
+      return {
+        min: Number(input && input.dataset.limitMin),
+        max: Number(input && input.dataset.limitMax)
+      };
+    }
+    function clampDemoSoftJointAngles() {
+      if (!(window.isArmPickDemoNow && window.isArmPickDemoNow())) return;
+      var next = angles.slice();
+      var changed = false;
+      [1, 2].forEach(function (index) {
+        var range = effectiveJointMinMax(index);
+        var clamped = Math.min(range.max, Math.max(range.min, next[index]));
+        if (Math.abs(clamped - next[index]) > 1e-4) {
+          next[index] = clamped;
+          changed = true;
+        }
+      });
+      if (changed) acceptAngles(next);
+      paintJointEnds();
+    }
+    let jogHoldSettingSec = JOG_MAX_HOLD_SEC;
+    let jogHoldRemaining = 0;
+    let jogHoldCounting = false;
+    let jogHoldExhausted = false;
+    function clampJogMaxHoldSec(value) {
+      var n = Number(value);
+      if (!Number.isFinite(n)) return JOG_MAX_HOLD_SEC;
+      if (n < 1) return 1;
+      if (n > 60) return 60;
+      return n;
+    }
+    function commitJogHoldSettingFromInput() {
+      if (!jogMaxHoldSecInput) return;
+      jogHoldSettingSec = clampJogMaxHoldSec(jogMaxHoldSecInput.value);
+      if (!jogHoldCounting) jogMaxHoldSecInput.value = String(jogHoldSettingSec);
+    }
+    function paintJogHoldSecDisplay() {
+      if (!jogMaxHoldSecInput) return;
+      if (jogHoldCounting || jogHoldExhausted) {
+        jogMaxHoldSecInput.value = Math.max(0, jogHoldRemaining).toFixed(1);
+      } else {
+        jogMaxHoldSecInput.value = String(jogHoldSettingSec);
+      }
+    }
+    function resetJogHoldUi() {
+      jogHoldCounting = false;
+      jogHoldExhausted = false;
+      jogHoldRemaining = 0;
+      paintJogHoldSecDisplay();
+    }
+    if (jogMaxHoldSecInput) {
+      jogMaxHoldSecInput.value = String(JOG_MAX_HOLD_SEC);
+      jogMaxHoldSecInput.addEventListener("change", function () {
+        if (jogHoldCounting || jogHoldExhausted) return;
+        commitJogHoldSettingFromInput();
+      });
+      jogMaxHoldSecInput.addEventListener("blur", function () {
+        if (jogHoldCounting || jogHoldExhausted) {
+          paintJogHoldSecDisplay();
+          return;
+        }
+        commitJogHoldSettingFromInput();
+      });
+    }
     let jogIndex = -1;
     let jogDir = 0;
     let jogTravel = 0;
@@ -1200,90 +1508,170 @@
       hideJointStl(i);
     }
     function paintJointEnds() {
-      const readOnly = Boolean(window.deviceReadOnlyNow && window.deviceReadOnlyNow());
+      var locked = window.jointPanelLockedNow
+        ? window.jointPanelLockedNow()
+        : true;
+      var demoMode = Boolean(window.isArmPickDemoNow && window.isArmPickDemoNow());
+      var linked = Boolean(window.deviceLinkedNow && window.deviceLinkedNow());
       inputs.forEach((input, i) => {
-        input.disabled = true;
+        // Demo：滑桿可拖；真機僅 J5／J6 可點動，其餘軸維持鎖定。
+        var axisLocked = locked;
+        if (!demoMode && linked) {
+          axisLocked = locked || (i !== 4 && i !== 5);
+        }
+        if (demoMode) input.disabled = locked;
+        else input.disabled = true;
         input.tabIndex = -1;
-        if (readOnly) {
+        if (axisLocked) {
           if (jointDown[i]) jointDown[i].disabled = true;
           if (jointUp[i]) jointUp[i].disabled = true;
           return;
         }
         const value = angles[i];
-        const min = Number(input.min);
-        const max = Number(input.max);
+        const range = effectiveJointMinMax(i);
+        const min = range.min;
+        const max = range.max;
         if (jointDown[i]) jointDown[i].disabled = value <= min + 0.05;
         if (jointUp[i]) jointUp[i].disabled = value >= max - 0.05;
       });
     }
-    function stopJog() {
-      if (window.deviceLinkedNow && window.deviceLinkedNow()) window.deviceRelease();
+    function stopJog(fromHoldTimeout) {
+      if (!window.isArmPickDemoNow || !window.isArmPickDemoNow()) {
+        if (window.deviceLinkedNow && window.deviceLinkedNow()) window.deviceRelease();
+      }
       if (jogIndex >= 0) releaseJoint(jogIndex);
       jogIndex = -1;
       jogDir = 0;
       jogTravel = 0;
+      if (fromHoldTimeout) {
+        jogHoldCounting = false;
+      } else {
+        resetJogHoldUi();
+      }
     }
+    window.stopJog = stopJog;
     function endJog() {
-      if (window.deviceLinkedNow && window.deviceLinkedNow()) {
-        window.deviceRelease();
+      if ((!window.isArmPickDemoNow || !window.isArmPickDemoNow())
+        && window.deviceLinkedNow && window.deviceLinkedNow()) {
+        stopJog(false);
         return;
       }
       if (jogIndex >= 0 && jogTravel < 0.2) {
         const index = jogIndex;
-        const input = inputs[index];
+        const range = effectiveJointMinMax(index);
         const speed = Number(demoSpeedInput.value) || DEMO_SPEED_MIN;
         const next = angles.slice();
         let target = angles[index] + jogDir * 5 * speed;
-        target = Math.min(Number(input.max), Math.max(Number(input.min), target));
+        target = Math.min(range.max, Math.max(range.min, target));
         next[index] = target;
         acceptAngles(next);
       }
-      stopJog();
+      stopJog(false);
     }
     function beginJog(index, direction, event) {
       if (event.button !== 0) return;
-      if (window.deviceReadOnlyNow && window.deviceReadOnlyNow()) {
+      if (jogHoldExhausted) {
         event.preventDefault();
         return;
       }
-      if (window.deviceLinkedNow && window.deviceLinkedNow()) {
+      if (window.jointPanelLockedNow && window.jointPanelLockedNow()) {
+        event.preventDefault();
+        return;
+      }
+      var demoMode = Boolean(window.isArmPickDemoNow && window.isArmPickDemoNow());
+      var linked = Boolean(window.deviceLinkedNow && window.deviceLinkedNow());
+      if (!demoMode && linked) {
+        if (index !== 4 && index !== 5) {
+          event.preventDefault();
+          return;
+        }
         event.preventDefault();
         document.getElementById("demo").checked = false;
         demoOn = false;
         setActivePose("");
-        window.deviceHold(index, direction);
+        stopJog(false);
+        jogIndex = index;
+        jogDir = direction;
+        jogTravel = 0;
+        jointHeld[index] = true;
+        showJointStl(index);
+        if (!jogHoldCounting && !jogHoldExhausted && jogMaxHoldSecInput) {
+          jogHoldSettingSec = clampJogMaxHoldSec(jogMaxHoldSecInput.value);
+        }
+        jogHoldRemaining = jogHoldSettingSec;
+        jogHoldCounting = true;
+        jogHoldExhausted = false;
+        paintJogHoldSecDisplay();
+        if (window.deviceHold) window.deviceHold(index, direction);
+        try { event.currentTarget.setPointerCapture(event.pointerId); } catch (error) { /* 按鈕未取得指標時仍以放開事件停止 */ }
         return;
       }
       event.preventDefault();
       document.getElementById("demo").checked = false;
       demoOn = false;
       setActivePose("");
-      stopJog();
+      stopJog(false);
       jogIndex = index;
       jogDir = direction;
       jogTravel = 0;
       jointHeld[index] = true;
       showJointStl(index);
+      if (demoMode) {
+        if (!jogHoldCounting && !jogHoldExhausted && jogMaxHoldSecInput) {
+          jogHoldSettingSec = clampJogMaxHoldSec(jogMaxHoldSecInput.value);
+        }
+        jogHoldRemaining = jogHoldSettingSec;
+        jogHoldCounting = true;
+        jogHoldExhausted = false;
+        paintJogHoldSecDisplay();
+      }
       try { event.currentTarget.setPointerCapture(event.pointerId); } catch (error) { /* 按鈕未取得指標時仍以放開事件停止 */ }
     }
     function jogAngles(dt) {
-      if (window.deviceLinkedNow && window.deviceLinkedNow()) return;
+      var demoMode = Boolean(window.isArmPickDemoNow && window.isArmPickDemoNow());
+      var linked = Boolean(window.deviceLinkedNow && window.deviceLinkedNow());
+      if (!demoMode && linked) {
+        if (jogIndex < 0) return;
+        if (jogHoldCounting) {
+          jogHoldRemaining -= dt;
+          if (jogHoldRemaining <= 0) {
+            jogHoldRemaining = 0;
+            jogHoldExhausted = true;
+            paintJogHoldSecDisplay();
+            stopJog(true);
+            return;
+          }
+          paintJogHoldSecDisplay();
+        }
+        return;
+      }
       if (jogIndex < 0) return;
+      if (jogHoldCounting) {
+        jogHoldRemaining -= dt;
+        if (jogHoldRemaining <= 0) {
+          jogHoldRemaining = 0;
+          jogHoldExhausted = true;
+          paintJogHoldSecDisplay();
+          stopJog(true);
+          return;
+        }
+        paintJogHoldSecDisplay();
+      }
       const index = jogIndex;
-      const input = inputs[index];
+      const range = effectiveJointMinMax(index);
       const speed = Number(demoSpeedInput.value) || DEMO_SPEED_MIN;
-      const min = Number(input.min);
-      const max = Number(input.max);
+      const min = range.min;
+      const max = range.max;
       const delta = jogDir * JOINT_DEG_PER_SEC * speed * dt;
       jogTravel += Math.abs(delta);
       let target = Math.min(max, Math.max(min, angles[index] + delta));
       if (Math.abs(target - angles[index]) <= 1e-3) {
-        stopJog();
+        stopJog(false);
         return;
       }
       const next = angles.slice();
       next[index] = target;
-      if (!acceptAngles(next)) stopJog();
+      if (!acceptAngles(next)) stopJog(false);
     }
     JOINTS.forEach((joint, i) => {
       const row = document.createElement("div");
@@ -1292,9 +1680,38 @@
       top.className = "row-top";
       const name = document.createElement("span");
       name.textContent = joint.id + " " + joint.label;
+      const mid = document.createElement("span");
+      mid.className = "joint-pm-limit";
+      if (i === 1 || i === 2) {
+        const pmLabel = document.createElement("span");
+        pmLabel.textContent = "緩衝";
+        const pmInput = document.createElement("input");
+        pmInput.type = "number";
+        pmInput.min = "0";
+        pmInput.max = String(jointMarginMaxDeg(i));
+        pmInput.step = "1";
+        pmInput.inputMode = "numeric";
+        pmInput.value = String(i === 1 ? J2_MARGIN_DEG : J3_MARGIN_DEG);
+        pmInput.setAttribute("aria-label", joint.id + " 緩衝 度");
+        const pmUnit = document.createElement("span");
+        pmUnit.textContent = "度";
+        function commitPmMargin() {
+          if (i === 1) {
+            j2MarginSettingDeg = clampJ2MarginDeg(pmInput.value);
+            pmInput.value = String(j2MarginSettingDeg);
+          } else {
+            j3MarginSettingDeg = clampJ3MarginDeg(pmInput.value);
+            pmInput.value = String(j3MarginSettingDeg);
+          }
+          clampDemoSoftJointAngles();
+        }
+        pmInput.addEventListener("change", commitPmMargin);
+        pmInput.addEventListener("blur", commitPmMargin);
+        mid.append(pmLabel, pmInput, pmUnit);
+      }
       const deg = document.createElement("span");
       deg.className = "deg";
-      top.append(name, deg);
+      top.append(name, mid, deg);
       const bar = document.createElement("div");
       bar.className = "step-bar joint-bar";
       const down = document.createElement("button");
@@ -1313,11 +1730,32 @@
       input.dataset.limitMax = input.max;
       input.disabled = true;
       input.tabIndex = -1;
+      input.addEventListener("input", function () {
+        if (window.isArmPickDemoNow && window.isArmPickDemoNow()) {
+          var next = angles.slice();
+          var range = effectiveJointMinMax(i);
+          next[i] = Math.min(range.max, Math.max(range.min, Number(input.value)));
+          if (!acceptAngles(next)) input.value = String(angles[i]);
+          else input.value = String(angles[i]);
+          return;
+        }
+        // 真機：拖滑桿不得改角度（避免與實體不同步）；僅還原顯示值。
+        if (window.deviceLinkedNow && window.deviceLinkedNow()) {
+          input.value = String(angles[i]);
+        }
+      });
       down.addEventListener("pointerdown", (event) => beginJog(i, -1, event));
       up.addEventListener("pointerdown", (event) => beginJog(i, 1, event));
       for (const button of [down, up]) {
         button.addEventListener("pointerup", () => endJog());
         button.addEventListener("pointercancel", () => stopJog());
+        button.addEventListener("pointerleave", () => {
+          if (!window.isArmPickDemoNow || !window.isArmPickDemoNow()) {
+            if (window.deviceLinkedNow && window.deviceLinkedNow() && (i === 4 || i === 5)) {
+              stopJog(false);
+            }
+          }
+        });
       }
       bar.append(down, input, up);
       row.append(top, bar);
@@ -1349,6 +1787,10 @@
       button.dataset.pose = key;
       button.textContent = pose.name;
       button.addEventListener("click", () => {
+        if (window.jointPanelLockedNow && window.jointPanelLockedNow()) return;
+        var demoMode = Boolean(window.isArmPickDemoNow && window.isArmPickDemoNow());
+        // 真機階段 A：姿勢鈕不得改 3D（只跟真機回報）。
+        if (!demoMode && window.deviceLinkedNow && window.deviceLinkedNow()) return;
         stopJog();
         document.getElementById("demo").checked = false;
         demoOn = false;
@@ -1367,6 +1809,9 @@
     window.applyDeviceJoints = (degrees) => {
       if (!Array.isArray(degrees) || degrees.length < 6) return;
       if (degrees.some((value) => typeof value !== "number" || Number.isNaN(value))) return;
+      robotAngles = degrees.slice(0, 6);
+      // Demo 選中時：只保存真機角度，不覆蓋 3D。
+      if (window.isArmPickDemoNow && window.isArmPickDemoNow()) return;
       if (demoOn) {
         demoOn = false;
         document.getElementById("demo").checked = false;
@@ -1707,9 +2152,32 @@
     requestAnimationFrame(frame);
 
     addEventListener("resize", resize);
+
+    // Classic script（電控柜／armPick）會呼叫下列 module 符號；掛到 window 供跨 script 解析。
+    window.angles = angles;
+    Object.defineProperty(window, "demoAngles", {
+      get: function () { return demoAngles; },
+      set: function (v) { demoAngles = v; },
+      configurable: true
+    });
+    Object.defineProperty(window, "robotAngles", {
+      get: function () { return robotAngles; },
+      set: function (v) { robotAngles = v; },
+      configurable: true
+    });
+    Object.defineProperty(window, "demoOn", {
+      get: function () { return demoOn; },
+      set: function (v) { demoOn = v; },
+      configurable: true
+    });
+    window.setActivePose = setActivePose;
+    window.applyAngles = applyAngles;
+    window.paintReadout = paintReadout;
+    window.measurePose = measurePose;
   </script>
   <script src="arm_pick_logic.js"></script>
   <script src="cab_error_logic.js"></script>
+  <script src="link_check_logic.js"></script>
   <script>
     const deviceBridge = "http://127.0.0.1:8766";
     const deviceStatus = document.getElementById("deviceStatus");
@@ -1720,6 +2188,8 @@
     const cabinetTab = document.getElementById("cabinetTab");
     const powerTab = document.getElementById("powerTab");
     const enableTab = document.getElementById("enableTab");
+    const linkCheckBtn = document.getElementById("linkCheckBtn");
+    const linkCheckStatus = document.getElementById("linkCheckStatus");
     const armPick = document.getElementById("armPick");
     const networkUnknown = networkTab.querySelector(".network-unknown");
     const networkTip = document.getElementById("networkTip");
@@ -1742,30 +2212,117 @@
     let wifiCabIp = "";
     let deviceLinked = false;
     let deviceReadOnly = true;
+    let deviceFault = false;
+    let deviceEnabled = false;
     let armPickRecords = [];
     let deviceBusy = false;
+    let linkCheckBusy = false;
+    // 網絡新流程專用（不共用 deviceBusy／不進入舊 Wi‑Fi 分支）
+    let flowNetworkActive = false;
+    let flowNetworkBusy = false;
+    let flowSelectedWifiName = "";
+    let flowCommandBar = "";
+    const flowCommandBarHost = document.getElementById("flowCommandBarHost");
+    const flowMessageBar = document.getElementById("flowMessageBar");
+    // 電控柜新流程（flowCabinet*）；舊 showCabChoices／renderCabs 等保留不改
+    let flowCabinetActive = false;
+    let flowCabinetBusy = false;
+    let flowSelectedCabIp = "";
+    let flowCabinetItems = [];
+    let flowCabinetErrorByIp = {};
+    const ACTION_RESOLVED_LABEL = "已解決";
+    // 上電／使能新流程（flowPower*／flowEnable*）；舊 confirm／submit 改為 Legacy 不綁定
+    let flowPowerActive = false;
+    let flowPowerBusy = false;
+    let flowEnableActive = false;
+    let flowEnableBusy = false;
     let deviceJogJoint = -1;
     let deviceChain = Promise.resolve();
+    const LINK_CHECK_TIMEOUT_MS = (window.LinkCheckLogic && window.LinkCheckLogic.LINK_CHECK_TIMEOUT_MS) || 5000;
+    const LINK_CHECK_BUSY_TEXT = (window.LinkCheckLogic && window.LinkCheckLogic.LINK_CHECK_BUSY_TEXT) || "連線檢查中 .....";
     const ACTION_CONNECT_LABEL = "連接";
     const ACTION_LEAVE_LABEL = "離開";
     const ACTION_REFRESH_ERROR_LABEL = "更新訊息";
     const ACTION_POWER_ON_LABEL = "上電";
     const ACTION_POWER_OFF_LABEL = "斷電";
+    const ACTION_ENABLE_LABEL = "使能";
+    const ACTION_DISABLE_LABEL = "斷能";
     let powerConfirmAction = "on";
+    let enableConfirmAction = "on";
+    function isEnabledFlag(value) {
+      return value === 1 || value === true || String(value) === "1";
+    }
+    function isArmPickDemoNow() {
+      if (!armPick) return true;
+      if (window.ArmPickLogic && window.ArmPickLogic.isDemoSelection) {
+        return window.ArmPickLogic.isDemoSelection(armPick.value);
+      }
+      return String(armPick.value || "") === "demo";
+    }
+    function jointPanelLockedNow() {
+      if (window.CabErrorLogic && window.CabErrorLogic.jointPanelLocked) {
+        return window.CabErrorLogic.jointPanelLocked({
+          demoSelected: isArmPickDemoNow(),
+          linked: deviceLinked,
+          enabled: deviceEnabled,
+          fault: deviceFault
+        });
+      }
+      if (isArmPickDemoNow()) return false;
+      if (!deviceLinked) return false;
+      if (deviceFault) return true;
+      return !deviceEnabled;
+    }
+    function applyArmPickViewAngles() {
+      stopJog();
+      demoOn = false;
+      var demoCheckbox = document.getElementById("demo");
+      if (demoCheckbox) demoCheckbox.checked = false;
+      if (isArmPickDemoNow()) {
+        angles.splice(0, angles.length, ...demoAngles);
+      } else if (robotAngles && robotAngles.length >= 6) {
+        angles.splice(0, angles.length, ...robotAngles.slice(0, 6));
+      }
+      setActivePose("");
+      applyAngles();
+      paintReadout(measurePose());
+      applyJointReadOnly();
+    }
     window.deviceLinkedNow = () => deviceLinked;
     window.deviceReadOnlyNow = () => deviceReadOnly;
+    window.jointPanelLockedNow = jointPanelLockedNow;
+    window.isArmPickDemoNow = isArmPickDemoNow;
     window.cabErrorAcknowledgedNow = () => cabErrorAcknowledged;
-    window.deviceHold = (index, direction) => {
-      if (!deviceLinked || deviceReadOnly) return;
-      deviceJogJoint = index;
-      deviceEnqueue(() => devicePost("/api/jog", { joint: index, direction: direction }));
+    // 實體 item：僅 J5／J6 送 /api/jog、/api/stop。
+    window.deviceHold = function (joint, direction) {
+      if (joint !== 4 && joint !== 5) return;
+      if (direction !== 1 && direction !== -1) return;
+      deviceJogJoint = joint;
+      deviceEnqueue(function () {
+        return devicePost("/api/jog", { joint: joint, direction: direction });
+      });
     };
-    window.deviceRelease = () => {
-      const joint = deviceJogJoint;
+    window.deviceRelease = function () {
+      var joint = deviceJogJoint;
       deviceJogJoint = -1;
-      if (!deviceLinked || deviceReadOnly || joint < 0) return;
-      deviceEnqueue(() => devicePost("/api/stop", { joint: joint }));
+      if (joint !== 4 && joint !== 5) return;
+      deviceEnqueue(function () {
+        return devicePost("/api/stop", { joint: joint });
+      });
     };
+    function forceDeviceJogStop() {
+      if (!window.isArmPickDemoNow || !window.isArmPickDemoNow()) {
+        if (window.deviceLinkedNow && window.deviceLinkedNow() && deviceJogJoint >= 0) {
+          stopJog(false);
+        }
+      }
+    }
+    window.addEventListener("blur", forceDeviceJogStop);
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "hidden") forceDeviceJogStop();
+    });
+    window.addEventListener("pagehide", forceDeviceJogStop);
+    window.addEventListener("beforeunload", forceDeviceJogStop);
 
     function deviceEnqueue(task) {
       deviceChain = deviceChain.then(task, task);
@@ -1824,6 +2381,7 @@
       armPickRecords = result.records;
       syncArmPickDom();
       if (result.value) armPick.value = result.value;
+      applyArmPickViewAngles();
       return result;
     }
     function removeArmPickCab(ip) {
@@ -1832,10 +2390,12 @@
       armPickRecords = result.records;
       syncArmPickDom();
       selectArmPickDemo();
+      applyArmPickViewAngles();
       return result;
     }
     armPick.addEventListener("change", function () {
-      // Display-only: switching items must not call any bridge API.
+      // 切換 Demo／真機只更新 3D 來源，不呼叫 bridge API。
+      applyArmPickViewAngles();
     });
     function paintCabinetIcon() {
       cabinetTab.classList.toggle("is-live", deviceLinked);
@@ -1843,58 +2403,83 @@
     }
     function currentTabActiveFlags() {
       var powered = lastDeviceState && lastDeviceState.powered;
+      var enabled = lastDeviceState && lastDeviceState.enabled;
+      // 电控柜中断／有 hasCabError 时：上电／使能视为未生效（图标回灰、不锁前序）
+      var pass = typeof flowCabinetPass === "function" ? flowCabinetPass() : Boolean(deviceLinked);
+      var powerOn = pass && (powered === 1 || powered === true || String(powered) === "1");
+      var enableOn = powerOn && (enabled === 1 || enabled === true || String(enabled) === "1");
       if (window.CabErrorLogic && window.CabErrorLogic.tabActiveFlags) {
         return window.CabErrorLogic.tabActiveFlags({
           networkLive: wifiConnected,
           cabinetLive: deviceLinked,
-          powered: powered,
-          enableActive: false
+          powered: powerOn ? 1 : 0,
+          enableActive: enableOn ? 1 : 0
         });
       }
       return {
         network: Boolean(wifiConnected),
         cabinet: Boolean(deviceLinked),
-        power: powered === 1 || powered === true || String(powered) === "1",
-        enable: false
+        power: powerOn,
+        enable: enableOn
       };
     }
     function applyTabLock(button, locked, titleWhenLocked) {
       if (!button) return;
       button.classList.toggle("is-locked", locked);
-      button.disabled = locked;
+      // 視覺鎖定但保持可點，讓 click 能提示原因（與上電／使能一致）。
+      button.disabled = false;
       button.setAttribute("aria-disabled", locked ? "true" : "false");
       if (locked && titleWhenLocked) button.title = titleWhenLocked;
+      else if (!locked) button.removeAttribute("title");
+    }
+    function stepTabLockInfo(tabId) {
+      var flags = currentTabActiveFlags();
+      var pred = window.CabErrorLogic && window.CabErrorLogic.tabLockedByPredecessor
+        ? window.CabErrorLogic.tabLockedByPredecessor(tabId, flags)
+        : false;
+      var succ = window.CabErrorLogic && window.CabErrorLogic.tabLockedBySuccessor
+        ? window.CabErrorLogic.tabLockedBySuccessor(tabId, flags)
+        : false;
+      var powerBusy = (deviceBusy && networkMode === "power") || flowPowerBusy;
+      var enableBusy = (deviceBusy && networkMode === "enable") || flowEnableBusy;
+      var stepBusy = powerBusy || enableBusy;
+      var predReason = window.CabErrorLogic && window.CabErrorLogic.tabPredecessorBlockReason
+        ? window.CabErrorLogic.tabPredecessorBlockReason(tabId)
+        : "";
+      var busyTitle = enableBusy ? "使能進行中" : (powerBusy ? "上電／斷電進行中" : "");
+      var succTitle = "請先撤銷後續步驟";
+      var locked = Boolean(pred || succ || stepBusy);
+      var title = stepBusy ? busyTitle : (pred ? predReason : (succ ? succTitle : ""));
+      return { locked: locked, title: title, pred: pred, succ: succ, stepBusy: stepBusy };
     }
     function paintStepTabLocks() {
-      var flags = currentTabActiveFlags();
-      var lockedBy = function (id) {
-        if (window.CabErrorLogic && window.CabErrorLogic.tabLockedBySuccessor) {
-          return window.CabErrorLogic.tabLockedBySuccessor(id, flags);
-        }
-        return false;
-      };
-      var powerBusy = deviceBusy && networkMode === "power";
-      applyTabLock(
-        networkTab,
-        lockedBy("network") || powerBusy,
-        powerBusy ? "上電／斷電進行中" : "請先撤銷後續步驟"
-      );
-      applyTabLock(
-        cabinetTab,
-        lockedBy("cabinet") || powerBusy,
-        powerBusy ? "上電／斷電進行中" : "請先撤銷後續步驟"
-      );
-      // 使能：永遠鎖定（預留變色，本輪不開放）。
-      if (enableTab) {
-        enableTab.classList.add("is-locked");
-        enableTab.disabled = true;
-        enableTab.title = "使能功能尚未開放";
-        enableTab.setAttribute("aria-disabled", "true");
-      }
-      // 上電的 successor 鎖併入 paintPowerEnableIcons（與 powerBlockReason 一起）。
+      // 網絡：無前置，default 可按；僅 successor／busy 時鎖。
+      var net = stepTabLockInfo("network");
+      applyTabLock(networkTab, net.locked, net.title || "網絡");
+      // 電控柜：未連網絡時 default 灰；連線成功後解鎖（與上電／使能同一流程）。
+      var cab = stepTabLockInfo("cabinet");
+      applyTabLock(cabinetTab, cab.locked, cab.title || "電控柜");
+      // 上電／使能的鎖併入 paintPowerEnableIcons。
     }
     function applyJointReadOnly() {
-      if (jointReadOnlyNote) jointReadOnlyNote.hidden = !deviceReadOnly;
+      if (jointReadOnlyNote) {
+        var note = "";
+        var demoSelected = isArmPickDemoNow();
+        if (window.CabErrorLogic && window.CabErrorLogic.jointPanelNote) {
+          note = window.CabErrorLogic.jointPanelNote({
+            demoSelected: demoSelected,
+            linked: deviceLinked,
+            enabled: deviceEnabled,
+            fault: deviceFault
+          });
+        } else if (!demoSelected && deviceLinked) {
+          if (deviceFault) note = "故障中，點動已鎖定";
+          else if (!deviceEnabled) note = "請先使能";
+          else note = "點動尚未開放（階段 A）";
+        }
+        jointReadOnlyNote.textContent = note;
+        jointReadOnlyNote.hidden = !note;
+      }
       if (typeof paintJointEnds === "function") paintJointEnds();
     }
     function formatConnectError(state) {
@@ -1933,36 +2518,92 @@
       }
       return "";
     }
-    function paintPowerEnableIcons(state) {
+    function enableBlockReason(state) {
+      var left = Boolean(
+        (state && state.cabErrorAcknowledged != null)
+          ? state.cabErrorAcknowledged
+          : cabErrorAcknowledged
+      );
+      var powered = state && state.powered;
+      if (window.CabErrorLogic && window.CabErrorLogic.enableTabBlockReason) {
+        return window.CabErrorLogic.enableTabBlockReason({
+          viewLocked: powerEnableViewLocked,
+          linked: deviceLinked,
+          leftErrorView: left,
+          estop: state && state.estop,
+          powered: powered
+        });
+      }
+      var base = powerBlockReason(state);
+      if (base) return base;
+      if (!(powered === 1 || powered === true || String(powered) === "1")) return "請先上電";
+      return "";
+    }
+    // 舊上電／使能 icon 繪製（保留不刪；新流程改走 flowPowerPaintIcon／flowEnablePaintIcon）
+    function paintPowerEnableIconsLegacy(state) {
       if (state) lastDeviceState = state;
       var current = state || lastDeviceState;
       paintStepTabLocks();
-      if (!powerTab) return;
-      var flags = currentTabActiveFlags();
-      var successorLocked = window.CabErrorLogic && window.CabErrorLogic.tabLockedBySuccessor
-        ? window.CabErrorLogic.tabLockedBySuccessor("power", flags)
-        : false;
-      var reason = powerBlockReason(current);
-      var blocked = Boolean(reason) || powerEnableViewLocked || successorLocked;
-      var lockTitle = successorLocked
-        ? "請先撤銷後續步驟"
-        : (powerEnableViewLocked ? "請先離開錯誤訊息畫面" : (reason || "上電"));
-      // 視覺鎖定但不用 disabled（避免點擊無反應）；原因由 click handler 顯示。
-      powerTab.classList.toggle("is-locked", blocked);
-      powerTab.disabled = false;
-      powerTab.title = lockTitle;
-      powerTab.setAttribute("aria-disabled", blocked ? "true" : "false");
-      powerTab.classList.toggle(
-        "is-powered",
-        Boolean(current && (current.powered === 1 || current.powered === true || String(current.powered) === "1"))
-      );
+      var enableBusy = deviceBusy && networkMode === "enable";
+      var powerBusy = deviceBusy && networkMode === "power";
+      if (powerTab) {
+        var powerStep = stepTabLockInfo("power");
+        var powerReason = powerBlockReason(current);
+        var powerBlocked = powerStep.locked || Boolean(powerReason) || powerEnableViewLocked;
+        var powerTitle = powerStep.stepBusy
+          ? powerStep.title
+          : (powerStep.succ
+            ? powerStep.title
+            : (powerStep.pred
+              ? powerStep.title
+              : (powerEnableViewLocked ? "請先離開錯誤訊息畫面" : (powerReason || "上電"))));
+        powerTab.classList.toggle("is-locked", powerBlocked);
+        powerTab.disabled = false;
+        powerTab.title = powerTitle;
+        powerTab.setAttribute("aria-disabled", powerBlocked ? "true" : "false");
+        powerTab.classList.toggle(
+          "is-powered",
+          Boolean(current && (current.powered === 1 || current.powered === true || String(current.powered) === "1"))
+        );
+      }
+      if (enableTab) {
+        var enableStep = stepTabLockInfo("enable");
+        var enableReason = enableBlockReason(current);
+        var enableBlocked = enableStep.locked || Boolean(enableReason) || powerEnableViewLocked || powerBusy;
+        var enableTitle = enableStep.stepBusy
+          ? enableStep.title
+          : (powerBusy
+            ? "上電／斷電進行中"
+            : (enableStep.succ
+              ? enableStep.title
+              : (enableStep.pred
+                ? enableStep.title
+                : (powerEnableViewLocked ? "請先離開錯誤訊息畫面" : (enableReason || "使能")))));
+        enableTab.classList.toggle("is-locked", enableBlocked);
+        enableTab.disabled = false;
+        enableTab.title = enableTitle;
+        enableTab.setAttribute("aria-disabled", enableBlocked ? "true" : "false");
+        enableTab.classList.toggle(
+          "is-enabled",
+          Boolean(current && (current.enabled === 1 || current.enabled === true || String(current.enabled) === "1"))
+        );
+      }
+    }
+    function paintPowerEnableIcons(state) {
+      if (state) lastDeviceState = state;
+      paintStepTabLocks();
+      flowPowerPaintIcon();
+      flowEnablePaintIcon();
     }
     function paintDevice(state) {
       deviceLinked = Boolean(state && state.connected);
       deviceReadOnly = !(state && state.read_only === false);
+      deviceFault = Boolean(state && state.fault);
+      deviceEnabled = isEnabledFlag(state && state.enabled);
       // 已連接期間：ack 只升不降（避免 /api/state 輪詢把「已離開錯誤畫面」蓋回 false）。
       if (!deviceLinked) {
         cabErrorAcknowledged = false;
+        deviceEnabled = false;
       } else if (state && state.cabErrorAcknowledged) {
         cabErrorAcknowledged = true;
       }
@@ -1973,8 +2614,8 @@
       if (networkMode === "cab_error") {
         deviceStatus.hidden = true;
         deviceStatus.textContent = "";
-      } else if (networkMode === "power") {
-        // 上電確認畫面：保留「正在上電…／失敗原因」，勿被輪詢清空。
+      } else if (networkMode === "power" || networkMode === "enable") {
+        // 上電／使能確認畫面：保留進行中／失敗原因，勿被輪詢清空。
         deviceStatus.hidden = false;
         if (!deviceBusy && state && state.fault && statusText) {
           deviceStatus.classList.add("danger");
@@ -2230,6 +2871,99 @@
       deviceStop.hidden = true;
       deviceDisconnect.hidden = true;
     }
+    function paintEnableConfirmDetail(state) {
+      var current = state || lastDeviceState || {};
+      var actions = window.CabErrorLogic && window.CabErrorLogic.enableConfirmActions
+        ? window.CabErrorLogic.enableConfirmActions(current.enabled)
+        : {
+            primaryLabel: (current.enabled === 1 || current.enabled === true || String(current.enabled) === "1")
+              ? ACTION_DISABLE_LABEL
+              : ACTION_ENABLE_LABEL,
+            primaryAction: (current.enabled === 1 || current.enabled === true || String(current.enabled) === "1")
+              ? "off"
+              : "on",
+            leaveLabel: ACTION_LEAVE_LABEL
+          };
+      enableConfirmAction = actions.primaryAction;
+      networkMode = "enable";
+      networkPanel.hidden = false;
+      networkHeading.hidden = false;
+      networkHeading.classList.remove("cab-error-summary", "is-ok", "is-err");
+      networkHeading.textContent = actions.primaryAction === "off" ? "斷能確認" : "使能確認";
+      networkList.hidden = false;
+      networkList.classList.remove("cab-error-list");
+      networkList.replaceChildren();
+      var row = document.createElement("li");
+      row.className = "network-empty";
+      row.textContent = actions.primaryAction === "off"
+        ? "確認後將斷能（下使能）。離開不送指令。"
+        : "確認後將使能。離開不送指令。";
+      networkList.appendChild(row);
+      networkName.hidden = true;
+      deviceStop.hidden = true;
+      deviceConnect.hidden = false;
+      deviceConnect.disabled = Boolean(deviceBusy);
+      deviceConnect.textContent = actions.primaryLabel;
+      deviceDisconnect.hidden = false;
+      deviceDisconnect.disabled = Boolean(deviceBusy);
+      deviceDisconnect.textContent = actions.leaveLabel;
+      deviceStatus.hidden = false;
+    }
+    function leaveEnableConfirmDetail() {
+      restoreActionLabels();
+      deviceDisconnect.disabled = false;
+      networkHeading.textContent = "選擇電控柜網絡";
+      networkList.replaceChildren();
+      networkMode = "wifi";
+      networkPanel.hidden = true;
+      showSelectActions(false);
+      showConnectedActions(false);
+      deviceConnect.hidden = true;
+      deviceStop.hidden = true;
+      deviceDisconnect.hidden = true;
+    }
+    function submitEnableConfirm() {
+      if (deviceBusy || networkMode !== "enable") return;
+      var action = enableConfirmAction === "off" ? "off" : "on";
+      deviceBusy = true;
+      deviceStatus.hidden = false;
+      deviceStatus.classList.remove("danger");
+      deviceStatus.classList.remove("live");
+      deviceStatus.textContent = action === "off"
+        ? "正在斷能…"
+        : "正在使能…（請稍候）";
+      deviceConnect.disabled = true;
+      deviceDisconnect.disabled = true;
+      paintStepTabLocks();
+      paintPowerEnableIcons(lastDeviceState);
+      var postTask = action === "off"
+        ? function () { return devicePost("/api/disable", {}); }
+        : function () { return devicePost("/api/enable", { action: "on" }); };
+      deviceEnqueue(postTask)
+        .then(function (state) {
+          deviceBusy = false;
+          var code = state && state.errorCode != null ? String(state.errorCode) : "";
+          var msg = (state && state.message) || "";
+          paintDevice(state || {});
+          if (code === "0" && !(state && state.fault)) {
+            // 成功：使能 icon 回未使能；上電狀態保留；確認畫面收起。
+            leaveEnableConfirmDetail();
+            deviceStatus.hidden = true;
+            deviceStatus.textContent = "";
+            deviceStatus.classList.remove("danger");
+            return;
+          }
+          deviceStatus.classList.add("danger");
+          deviceStatus.textContent = msg || (action === "off" ? "斷能失敗" : "使能失敗");
+          paintEnableConfirmDetail(state || lastDeviceState);
+        })
+        .catch(function () {
+          deviceBusy = false;
+          deviceStatus.classList.add("danger");
+          deviceStatus.textContent = "聯接服務未開啟";
+          paintEnableConfirmDetail(lastDeviceState);
+        });
+    }
     function submitPowerConfirm() {
       if (deviceBusy || networkMode !== "power") return;
       var action = powerConfirmAction === "off" ? "off" : "on";
@@ -2290,8 +3024,12 @@
         if (nextCabIp !== selectedCabIp) resetCabErrorAcknowledged();
         selectedCabIp = nextCabIp;
         selectedWifiName = "";
-        if (deviceLinked) showConnectedActions(true);
-        else showSelectActions(true);
+        if (deviceLinked) {
+          // 已連線：底部「中斷」= 主動斷 TCP，不是連線失敗。勿與 fault／危險狀態混淆。
+          showConnectedActions(true);
+        } else {
+          showSelectActions(true);
+        }
       } else {
         selectedWifiName = button.textContent || "";
         selectedCabIp = "";
@@ -2466,8 +3204,1039 @@
           renderCabs([], "掃描失敗");
         });
     }
-    networkTab.addEventListener("click", () => {
-      if (networkTab.disabled) return;
+    // —— 網絡新流程（flow*）；舊 Wi‑Fi 流程保留於 networkTabClickLegacy，icon 不再呼叫 ——
+    function flowShowMessage(type, text) {
+      if (!flowMessageBar) return;
+      flowMessageBar.classList.remove("is-info", "is-success", "is-error");
+      var msg = text == null ? "" : String(text);
+      flowMessageBar.textContent = msg;
+      if (!msg) return;
+      if (type === "success") flowMessageBar.classList.add("is-success");
+      else if (type === "error") flowMessageBar.classList.add("is-error");
+      else flowMessageBar.classList.add("is-info");
+    }
+    function flowShowError(prefix, err, body) {
+      var reason = "";
+      if (err) {
+        var name = err && err.name ? String(err.name) : "";
+        var msg = err && err.message != null ? String(err.message) : "";
+        if (name === "AbortError" || msg.indexOf("abort") >= 0) reason = "請求中斷";
+        else if (name === "TimeoutError" || msg.indexOf("timeout") >= 0 || msg.indexOf("Timeout") >= 0) reason = "逾時";
+        else if (name === "TypeError" || msg.indexOf("Failed to fetch") >= 0 || msg.indexOf("NetworkError") >= 0) {
+          reason = "無法連到 bridge";
+        } else reason = msg || "連線失敗";
+      } else if (body && body.message) {
+        reason = String(body.message);
+      } else {
+        reason = "連線失敗";
+      }
+      flowShowMessage("error", String(prefix || "") + "：" + reason);
+    }
+    function flowApplyCommandBar() {
+      // 空值：收起網絡 flow 的按鈕（不強制藏 host，避免挡到电控柜等同共用底欄）。
+      if (!flowCommandBar) {
+        deviceConnect.hidden = true;
+        deviceStop.hidden = true;
+        deviceDisconnect.hidden = true;
+        deviceConnect.disabled = false;
+        deviceStop.disabled = false;
+        deviceDisconnect.disabled = false;
+        deviceConnect.textContent = ACTION_CONNECT_LABEL;
+        deviceDisconnect.textContent = ACTION_LEAVE_LABEL;
+        return;
+      }
+      if (flowCommandBarHost) flowCommandBarHost.hidden = false;
+      if (flowCommandBar === "network:connect") {
+        deviceConnect.hidden = false;
+        deviceConnect.disabled = Boolean(flowNetworkBusy);
+        deviceConnect.textContent = ACTION_CONNECT_LABEL;
+        deviceStop.hidden = true;
+        deviceDisconnect.hidden = false;
+        deviceDisconnect.disabled = Boolean(flowNetworkBusy);
+        deviceDisconnect.textContent = ACTION_LEAVE_LABEL;
+        return;
+      }
+      if (flowCommandBar === "network:disconnect") {
+        deviceConnect.hidden = true;
+        deviceStop.hidden = false;
+        deviceStop.disabled = Boolean(flowNetworkBusy);
+        deviceStop.textContent = "中斷";
+        deviceDisconnect.hidden = false;
+        deviceDisconnect.disabled = Boolean(flowNetworkBusy);
+        deviceDisconnect.textContent = ACTION_LEAVE_LABEL;
+        return;
+      }
+      var cabBusy = Boolean(flowCabinetBusy);
+      if (flowCommandBar === "cabinet:connect") {
+        deviceConnect.hidden = false;
+        deviceConnect.disabled = cabBusy;
+        deviceConnect.textContent = ACTION_CONNECT_LABEL;
+        deviceStop.hidden = true;
+        deviceDisconnect.hidden = false;
+        deviceDisconnect.disabled = cabBusy;
+        deviceDisconnect.textContent = ACTION_LEAVE_LABEL;
+        return;
+      }
+      if (flowCommandBar === "cabinet:disconnect") {
+        deviceConnect.hidden = true;
+        deviceStop.hidden = false;
+        deviceStop.disabled = cabBusy;
+        deviceStop.textContent = "中斷";
+        deviceDisconnect.hidden = false;
+        deviceDisconnect.disabled = cabBusy;
+        deviceDisconnect.textContent = ACTION_LEAVE_LABEL;
+        return;
+      }
+      var peBusy = Boolean(flowPowerBusy || flowEnableBusy);
+      if (flowCommandBar === "power:on") {
+        deviceConnect.hidden = false;
+        deviceConnect.disabled = peBusy;
+        deviceConnect.textContent = ACTION_POWER_ON_LABEL;
+        deviceStop.hidden = true;
+        deviceDisconnect.hidden = false;
+        deviceDisconnect.disabled = peBusy;
+        deviceDisconnect.textContent = ACTION_LEAVE_LABEL;
+        return;
+      }
+      if (flowCommandBar === "power:off") {
+        deviceConnect.hidden = false;
+        deviceConnect.disabled = peBusy;
+        deviceConnect.textContent = "下電";
+        deviceStop.hidden = true;
+        deviceDisconnect.hidden = false;
+        deviceDisconnect.disabled = peBusy;
+        deviceDisconnect.textContent = ACTION_LEAVE_LABEL;
+        return;
+      }
+      if (flowCommandBar === "enable:on") {
+        deviceConnect.hidden = false;
+        deviceConnect.disabled = peBusy;
+        deviceConnect.textContent = ACTION_ENABLE_LABEL;
+        deviceStop.hidden = true;
+        deviceDisconnect.hidden = false;
+        deviceDisconnect.disabled = peBusy;
+        deviceDisconnect.textContent = ACTION_LEAVE_LABEL;
+        return;
+      }
+      if (flowCommandBar === "enable:off") {
+        deviceConnect.hidden = false;
+        deviceConnect.disabled = peBusy;
+        deviceConnect.textContent = "取消使能";
+        deviceStop.hidden = true;
+        deviceDisconnect.hidden = false;
+        deviceDisconnect.disabled = peBusy;
+        deviceDisconnect.textContent = ACTION_LEAVE_LABEL;
+      }
+    }
+    function flowNetworkIsFrontline() {
+      var flags = currentTabActiveFlags();
+      if (window.CabErrorLogic && window.CabErrorLogic.tabLockedBySuccessor) {
+        return !window.CabErrorLogic.tabLockedBySuccessor("network", flags);
+      }
+      return !deviceLinked;
+    }
+    function flowNetworkOwnsBar() {
+      return Boolean(flowNetworkActive);
+    }
+    function flowNetworkPaintIcon() {
+      networkTab.classList.toggle("is-live", wifiConnected);
+      if (networkUnknown) networkUnknown.style.display = wifiConnected ? "none" : "";
+      // 僅重畫 tab 鎖（電控柜前置依 wifiConnected）；不呼叫 paintDevice。
+      paintStepTabLocks();
+    }
+    function flowNetworkClearUi() {
+      flowNetworkActive = false;
+      flowSelectedWifiName = "";
+      flowCommandBar = "";
+      flowApplyCommandBar();
+      networkPanel.hidden = true;
+      if (networkHeading) {
+        networkHeading.hidden = false;
+        networkHeading.classList.remove("cab-error-summary", "is-ok", "is-err");
+      }
+      if (networkList) {
+        networkList.hidden = false;
+        networkList.classList.remove("cab-error-list");
+        networkList.replaceChildren();
+      }
+      if (networkName) {
+        networkName.hidden = true;
+        networkName.textContent = "";
+      }
+    }
+    function flowNetworkShowConnectBar() {
+      flowCommandBar = "network:connect";
+      flowApplyCommandBar();
+    }
+    function flowNetworkShowDisconnectBar() {
+      flowCommandBar = "network:disconnect";
+      flowApplyCommandBar();
+    }
+    function flowNetworkSelectSsid(button) {
+      if (!flowNetworkActive || flowNetworkBusy || !button) return;
+      var items = networkList.querySelectorAll(".network-item");
+      Array.prototype.forEach.call(items, function (node) {
+        node.classList.remove("is-selected");
+      });
+      button.classList.add("is-selected");
+      flowSelectedWifiName = button.textContent || "";
+      flowNetworkShowConnectBar();
+      button.scrollIntoView({ block: "nearest" });
+    }
+    function flowNetworkRenderList(items, message) {
+      networkList.replaceChildren();
+      flowSelectedWifiName = "";
+      flowCommandBar = "";
+      flowApplyCommandBar();
+      if (!items.length) {
+        var empty = document.createElement("li");
+        empty.className = "network-empty";
+        empty.textContent = message || "沒有掃到 Wi-Fi";
+        networkList.appendChild(empty);
+        return;
+      }
+      var named = items.filter(function (item) {
+        return item && String(item.name || "").trim() !== "";
+      });
+      var sorted = named.slice().sort(function (a, b) {
+        var left = a && a.name != null ? String(a.name) : "";
+        var right = b && b.name != null ? String(b.name) : "";
+        return left.localeCompare(right, "zh-Hant", { sensitivity: "base" });
+      });
+      sorted.forEach(function (item) {
+        var row = document.createElement("li");
+        var button = document.createElement("button");
+        button.type = "button";
+        button.className = "network-item";
+        button.textContent = item.name == null ? "" : String(item.name);
+        button.addEventListener("click", function () {
+          flowNetworkSelectSsid(button);
+        });
+        row.appendChild(button);
+        networkList.appendChild(row);
+      });
+    }
+    function flowNetworkShowScan() {
+      flowNetworkActive = true;
+      networkMode = "flow_network";
+      flowSelectedWifiName = "";
+      flowCommandBar = "";
+      flowApplyCommandBar();
+      flowShowMessage("", "");
+      networkPanel.hidden = false;
+      networkHeading.hidden = false;
+      networkHeading.classList.remove("cab-error-summary", "is-ok", "is-err");
+      networkHeading.textContent = "選擇網絡";
+      networkList.hidden = false;
+      networkList.classList.remove("cab-error-list");
+      networkName.hidden = true;
+      flowNetworkRenderList([], "正在掃描…");
+      fetch(deviceBridge + "/api/wifi")
+        .then(function (response) { return response.json(); })
+        .then(function (body) {
+          if (!flowNetworkActive) return;
+          var list = (body && body.networks) || [];
+          flowNetworkRenderList(list, list.length ? "" : "沒有掃到 Wi-Fi");
+        })
+        .catch(function (err) {
+          if (!flowNetworkActive) return;
+          flowNetworkRenderList([], "掃描失敗");
+          flowShowError("連線失敗", err, null);
+        });
+    }
+    function flowNetworkLeave() {
+      if (flowCommandBar !== "network:connect" && flowCommandBar !== "network:disconnect") return;
+      if (flowNetworkBusy) return;
+      flowNetworkClearUi();
+      flowShowMessage("", "");
+    }
+    function flowNetworkConnect() {
+      if (flowCommandBar !== "network:connect" || flowNetworkBusy) return;
+      if (!flowSelectedWifiName) return;
+      flowNetworkBusy = true;
+      flowApplyCommandBar();
+      flowShowMessage("info", "正在連接…");
+      var ssid = flowSelectedWifiName;
+      fetch(deviceBridge + "/api/wifi/connect", {
+        method: "POST",
+        headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify({ name: ssid })
+      })
+        .then(function (response) { return response.json().then(function (body) {
+          return { okHttp: response.ok, body: body };
+        }); })
+        .then(function (pack) {
+          flowNetworkBusy = false;
+          var body = pack && pack.body;
+          if (body && body.ok && body.connected) {
+            wifiConnected = true;
+            flowNetworkPaintIcon();
+            flowNetworkClearUi();
+            flowShowMessage("success", "已連接 " + (body.name || ssid));
+            return;
+          }
+          flowCommandBar = "";
+          flowApplyCommandBar();
+          flowShowError("連線失敗", null, body || {});
+        })
+        .catch(function (err) {
+          flowNetworkBusy = false;
+          flowCommandBar = "";
+          flowApplyCommandBar();
+          flowShowError("連線失敗", err, null);
+        });
+    }
+    function flowNetworkDisconnect() {
+      if (flowCommandBar !== "network:disconnect" || flowNetworkBusy) return;
+      flowNetworkBusy = true;
+      flowApplyCommandBar();
+      flowShowMessage("info", "正在中斷…");
+      fetch(deviceBridge + "/api/wifi/disconnect", {
+        method: "POST",
+        headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify({})
+      })
+        .then(function (response) { return response.json().then(function (body) {
+          return { body: body };
+        }); })
+        .then(function (pack) {
+          flowNetworkBusy = false;
+          var body = pack && pack.body;
+          if (body && body.ok && !body.connected) {
+            wifiConnected = false;
+            flowNetworkPaintIcon();
+            flowNetworkClearUi();
+            flowShowMessage("success", "已中斷");
+            return;
+          }
+          flowCommandBar = "";
+          flowApplyCommandBar();
+          flowShowError("中斷失敗", null, body || {});
+        })
+        .catch(function (err) {
+          flowNetworkBusy = false;
+          flowCommandBar = "";
+          flowApplyCommandBar();
+          flowShowError("中斷失敗", err, null);
+        });
+    }
+    function flowNetworkOpen() {
+      if (!flowNetworkIsFrontline()) return;
+      if (flowNetworkBusy) return;
+      if (wifiConnected) {
+        if (flowNetworkActive && !networkPanel.hidden && !deviceStop.hidden) {
+          flowNetworkClearUi();
+          return;
+        }
+        flowNetworkActive = true;
+        networkMode = "flow_network";
+        networkPanel.hidden = true;
+        networkHeading.hidden = false;
+        networkList.hidden = false;
+        networkList.replaceChildren();
+        networkName.hidden = true;
+        flowSelectedWifiName = "";
+        flowNetworkShowDisconnectBar();
+        return;
+      }
+      if (flowNetworkActive && !networkPanel.hidden) {
+        flowNetworkClearUi();
+        return;
+      }
+      flowNetworkShowScan();
+    }
+    function flowCabinetIsFrontline() {
+      if (!wifiConnected) return false;
+      var flags = currentTabActiveFlags();
+      if (window.CabErrorLogic && window.CabErrorLogic.tabLockedBySuccessor) {
+        if (window.CabErrorLogic.tabLockedBySuccessor("cabinet", flags)) return false;
+      }
+      if (window.CabErrorLogic && window.CabErrorLogic.tabLockedByPredecessor) {
+        if (window.CabErrorLogic.tabLockedByPredecessor("cabinet", flags)) return false;
+      }
+      return true;
+    }
+    function flowCabinetLinkedIp() {
+      return (lastDeviceState && lastDeviceState.ip) ? String(lastDeviceState.ip) : (linkedCabIp || "");
+    }
+    function flowCabinetErrorItem(ip) {
+      return flowCabinetErrorByIp[String(ip || "")] || null;
+    }
+    function flowCabinetStoreErrorFromSnapshot(ip, state) {
+      var key = String(ip || "");
+      if (!key) return;
+      if (!state || !state.hasCabError) {
+        delete flowCabinetErrorByIp[key];
+        return;
+      }
+      flowCabinetErrorByIp[key] = {
+        ip: key,
+        errorSource: state.cabErrorSource != null ? String(state.cabErrorSource) : "",
+        errorCode: state.cabErrorCode != null ? String(state.cabErrorCode) : "",
+        errorMsg: state.cabErrorMsg,
+        hasCabError: true
+      };
+    }
+    function flowCabinetPass() {
+      var err = deviceLinked ? flowCabinetErrorItem(flowCabinetLinkedIp()) : null;
+      return Boolean(deviceLinked && !(err && err.hasCabError));
+    }
+    function flowCabinetSetPowerIcon(enabled) {
+      // 柜流程收尾：通過→上電解鎖（未變色）；失敗／中斷→上電與使能皆回灰。
+      var on = Boolean(enabled);
+      if (powerTab) {
+        powerTab.classList.toggle("is-locked", !on);
+        powerTab.classList.remove("is-powered");
+        powerTab.disabled = false;
+        powerTab.setAttribute("aria-disabled", on ? "false" : "true");
+        powerTab.title = on ? "上電" : "請先完成電控柜連線且無錯誤";
+      }
+      if (enableTab) {
+        enableTab.classList.add("is-locked");
+        enableTab.classList.remove("is-enabled");
+        enableTab.disabled = false;
+        enableTab.setAttribute("aria-disabled", "true");
+        enableTab.title = "請先上電";
+      }
+    }
+    function flowCabinetPaintIcon() {
+      var pass = flowCabinetPass();
+      cabinetTab.classList.toggle("is-live", pass);
+      paintStepTabLocks();
+    }
+    function flowCabinetDeviceState(state) {
+      // 只交給 paintDevice 連線／裝置欄位（不含柜錯誤 ack）。
+      var s = state || {};
+      return {
+        connected: s.connected,
+        fault: s.fault,
+        ip: s.ip,
+        message: s.message,
+        errorCode: s.errorCode,
+        errorMsg: s.errorMsg,
+        read_only: s.read_only,
+        power_read_only: s.power_read_only,
+        joints: s.joints,
+        powered: s.powered,
+        enabled: s.enabled,
+        estop: s.estop
+      };
+    }
+    function flowCabinetApplyConnectState(state) {
+      var raw = state || {};
+      paintDevice(flowCabinetDeviceState(raw));
+      var ip = (raw.ip && String(raw.ip)) || flowSelectedCabIp || "";
+      if (ip) {
+        flowCabinetItems.forEach(function (item) {
+          if (item && String(item.ip || "") === ip) {
+            item.status = raw.connected ? "已連接" : "未連接";
+          } else if (item && raw.connected) {
+            if (String(item.status || "") === "已連接" && String(item.ip || "") !== ip) {
+              item.status = "未連接";
+            }
+          }
+        });
+      }
+      if (raw.connected) {
+        flowCabinetStoreErrorFromSnapshot(ip, raw);
+      } else if (ip) {
+        delete flowCabinetErrorByIp[ip];
+      }
+      flowCabinetPaintIcon();
+      flowCabinetSetPowerIcon(flowCabinetPass());
+    }
+    function flowCabinetCollapsePanel() {
+      flowCabinetActive = false;
+      flowSelectedCabIp = "";
+      flowCommandBar = "";
+      flowApplyCommandBar();
+      networkPanel.hidden = true;
+    }
+    function flowCabinetShowConnectBar() {
+      flowCommandBar = "cabinet:connect";
+      flowApplyCommandBar();
+    }
+    function flowCabinetShowDisconnectBar() {
+      flowCommandBar = "cabinet:disconnect";
+      flowApplyCommandBar();
+    }
+    function flowCabinetSelectItem(button) {
+      if (!flowCabinetActive || flowCabinetBusy || !button) return;
+      if (button.getAttribute("data-selectable") === "false") return;
+      var ip = button.getAttribute("data-ip") || "";
+      var items = networkList.querySelectorAll(".network-item.cab-item");
+      Array.prototype.forEach.call(items, function (node) {
+        node.classList.remove("is-selected");
+      });
+      button.classList.add("is-selected");
+      flowSelectedCabIp = ip;
+      var linkedIp = flowCabinetLinkedIp();
+      if (deviceLinked && ip && ip === linkedIp) {
+        flowCabinetShowDisconnectBar();
+      } else if (deviceLinked && ip && ip !== linkedIp) {
+        flowCommandBar = "";
+        flowApplyCommandBar();
+      } else {
+        flowCabinetShowConnectBar();
+      }
+      button.scrollIntoView({ block: "nearest" });
+    }
+    function flowCabinetAppendErrorBlock(button, ip) {
+      var err = flowCabinetErrorItem(ip);
+      if (!err || !err.hasCabError) return;
+      var wrap = document.createElement("div");
+      wrap.className = "flow-cab-error-block";
+      wrap.setAttribute("data-flow-cab-error-ip", ip);
+      var built = window.CabErrorLogic && window.CabErrorLogic.buildErrorCards
+        ? window.CabErrorLogic.buildErrorCards(err)
+        : { hasError: true, count: 1, cards: [{ kind: "err", index: 1, source: err.errorSource || "", errorCode: err.errorCode || "", errorMsg: err.errorMsg == null ? "" : String(err.errorMsg) }] };
+      built.cards.forEach(function (card) {
+        var box = document.createElement("div");
+        box.className = "cab-error-card " + (card.kind === "ok" ? "is-ok" : "is-err");
+        if (card.kind === "ok") {
+          var okLine = document.createElement("span");
+          okLine.className = "cab-error-line";
+          okLine.textContent = card.title || "無錯誤（errorCode: 0）";
+          box.appendChild(okLine);
+        } else {
+          var src = document.createElement("span");
+          src.className = "cab-error-line";
+          src.textContent = "來源: " + (card.source || "—");
+          var code = document.createElement("span");
+          code.className = "cab-error-line";
+          code.textContent = "errorCode: " + (card.errorCode !== "" ? card.errorCode : "—");
+          var msg = document.createElement("span");
+          msg.className = "cab-error-line cab-error-msg";
+          var msgText = card.errorMsg !== "" ? card.errorMsg : (card.errorCode !== "" ? ("errorCode " + card.errorCode) : "—");
+          msg.textContent = "errorMsg: " + msgText;
+          box.appendChild(src);
+          box.appendChild(code);
+          box.appendChild(msg);
+        }
+        wrap.appendChild(box);
+      });
+      var resolveBtn = document.createElement("button");
+      resolveBtn.type = "button";
+      resolveBtn.className = "flow-cab-resolve-btn";
+      resolveBtn.textContent = ACTION_RESOLVED_LABEL;
+      resolveBtn.addEventListener("click", function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        flowCabinetResolve(ip);
+      });
+      wrap.appendChild(resolveBtn);
+      button.appendChild(wrap);
+    }
+    function flowCabinetRenderList(items, emptyMessage) {
+      networkList.replaceChildren();
+      flowSelectedCabIp = "";
+      flowCommandBar = "";
+      flowApplyCommandBar();
+      if (!items.length) {
+        var empty = document.createElement("li");
+        empty.className = "network-empty";
+        empty.textContent = emptyMessage || "沒有掃到電控柜";
+        networkList.appendChild(empty);
+        return;
+      }
+      items.forEach(function (item) {
+        var row = document.createElement("li");
+        var button = document.createElement("button");
+        button.type = "button";
+        button.className = "network-item cab-item";
+        var ip = item && item.ip != null ? String(item.ip) : "";
+        var statusText = item && item.status ? String(item.status) : "未連接";
+        if (deviceLinked && flowCabinetLinkedIp() === ip) statusText = "已連接";
+        else if (statusText !== "已連接") statusText = "未連接";
+        item.status = statusText;
+        var selectable = !(item && item.selectable === false);
+        button.setAttribute("data-ip", ip);
+        button.setAttribute("data-selectable", selectable ? "true" : "false");
+        if (!selectable) button.classList.add("is-unselectable");
+        var fields = [
+          ["機器人ID", item && item.robot_id ? String(item.robot_id) : "—"],
+          ["機器人名稱", item && item.robot_name ? String(item.robot_name) : "—"],
+          ["機器人IP", ip || "—"],
+          ["控制器版本", item && item.version ? String(item.version) : "—"],
+          ["狀態", statusText]
+        ];
+        fields.forEach(function (pair) {
+          var line = document.createElement("span");
+          line.className = "cab-line";
+          var key = document.createElement("span");
+          key.textContent = pair[0];
+          var value = document.createElement("span");
+          value.textContent = pair[1];
+          line.appendChild(key);
+          line.appendChild(value);
+          button.appendChild(line);
+        });
+        if (statusText === "已連接") {
+          flowCabinetAppendErrorBlock(button, ip);
+        }
+        button.addEventListener("click", function () {
+          flowCabinetSelectItem(button);
+        });
+        row.appendChild(button);
+        networkList.appendChild(row);
+      });
+    }
+    function flowCabinetShowPanel() {
+      flowCabinetActive = true;
+      networkMode = "flow_cabinet";
+      networkPanel.hidden = false;
+      networkHeading.hidden = false;
+      networkHeading.classList.remove("cab-error-summary", "is-ok", "is-err");
+      networkHeading.textContent = "選擇電控柜";
+      networkList.hidden = false;
+      networkList.classList.remove("cab-error-list");
+      networkName.hidden = true;
+    }
+    function flowCabinetShowScan() {
+      flowCabinetShowPanel();
+      flowSelectedCabIp = "";
+      flowCommandBar = "";
+      flowApplyCommandBar();
+      flowCabinetSetPowerIcon(false);
+      flowShowMessage("info", "正在掃描…");
+      flowCabinetRenderList([], "正在掃描…");
+      fetch(deviceBridge + "/api/cabinets")
+        .then(function (response) { return response.json(); })
+        .then(function (body) {
+          if (!flowCabinetActive) return;
+          flowShowMessage("", "");
+          var list = (body && body.cabinets) || [];
+          flowCabinetItems = list.slice();
+          flowCabinetRenderList(flowCabinetItems, list.length ? "" : "沒有掃到電控柜");
+        })
+        .catch(function (err) {
+          if (!flowCabinetActive) return;
+          flowCabinetItems = [];
+          flowCabinetRenderList([], "掃描失敗");
+          flowShowError("掃描失敗", err, null);
+        });
+    }
+    function flowCabinetOpen() {
+      if (!flowCabinetIsFrontline()) return;
+      if (flowCabinetBusy) return;
+      if (flowCabinetItems.length) {
+        flowCabinetShowPanel();
+        flowCabinetRenderList(flowCabinetItems, "沒有掃到電控柜");
+        if (deviceLinked) {
+          flowSelectedCabIp = flowCabinetLinkedIp();
+          flowCabinetShowDisconnectBar();
+        }
+        return;
+      }
+      flowCabinetShowScan();
+    }
+    function flowCabinetLeave() {
+      if (flowCommandBar !== "cabinet:connect" && flowCommandBar !== "cabinet:disconnect") return;
+      if (flowCabinetBusy) return;
+      flowCabinetCollapsePanel();
+      flowShowMessage("", "");
+    }
+    function flowCabinetConnect() {
+      if (flowCommandBar !== "cabinet:connect" || flowCabinetBusy) return;
+      if (!flowSelectedCabIp) return;
+      flowCabinetBusy = true;
+      flowApplyCommandBar();
+      flowShowMessage("info", "正在連接…");
+      var ip = flowSelectedCabIp;
+      fetch(deviceBridge + "/api/connect", {
+        method: "POST",
+        headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify({ ip: ip })
+      })
+        .then(function (response) { return response.json().then(function (body) {
+          return { body: body };
+        }); })
+        .then(function (pack) {
+          flowCabinetBusy = false;
+          var state = pack && pack.body;
+          if (state && state.connected) {
+            var linkedIp = (state.ip && String(state.ip)) || ip;
+            linkedCabIp = linkedIp;
+            // 連線已成功：收尾步驟失敗不可走下方 .catch 的「連線失敗」。
+            try {
+              addArmPickCab(wifiConnectedName || "", linkedIp);
+            } catch (postErr) {
+              console.warn("連接後處理失敗", postErr);
+            }
+            flowCabinetApplyConnectState(state);
+            flowCommandBar = "";
+            flowApplyCommandBar();
+            flowCabinetRenderList(flowCabinetItems, "沒有掃到電控柜");
+            flowShowMessage("success", "已連接 " + linkedIp);
+            return;
+          }
+          flowApplyCommandBar();
+          flowShowError("連線失敗", null, state || {});
+        })
+        .catch(function (err) {
+          flowCabinetBusy = false;
+          flowApplyCommandBar();
+          flowShowError("連線失敗", err, null);
+        });
+    }
+    function flowCabinetDisconnect() {
+      if (flowCommandBar !== "cabinet:disconnect" || flowCabinetBusy) return;
+      flowCabinetBusy = true;
+      flowApplyCommandBar();
+      flowShowMessage("info", "正在中斷…");
+      var removeIp = linkedCabIp || flowSelectedCabIp || flowCabinetLinkedIp();
+      fetch(deviceBridge + "/api/disconnect", {
+        method: "POST",
+        headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify({})
+      })
+        .then(function (response) { return response.json().then(function (body) {
+          return { body: body };
+        }); })
+        .then(function (pack) {
+          flowCabinetBusy = false;
+          var state = pack && pack.body;
+          if (state && state.connected) {
+            flowApplyCommandBar();
+            flowShowError("中斷失敗", null, state);
+            return;
+          }
+          if (state) paintDevice(flowCabinetDeviceState(state));
+          else {
+            deviceLinked = false;
+            paintCabinetIcon();
+          }
+          removeArmPickCab(removeIp);
+          linkedCabIp = "";
+          if (removeIp) {
+            delete flowCabinetErrorByIp[String(removeIp)];
+            flowCabinetItems.forEach(function (item) {
+              if (item && String(item.ip || "") === String(removeIp)) item.status = "未連接";
+            });
+          }
+          flowCommandBar = "";
+          flowApplyCommandBar();
+          flowCabinetRenderList(flowCabinetItems, "沒有掃到電控柜");
+          flowCabinetPaintIcon();
+          flowCabinetSetPowerIcon(false);
+          flowShowMessage("success", "已中斷");
+        })
+        .catch(function (err) {
+          flowCabinetBusy = false;
+          flowApplyCommandBar();
+          flowShowError("中斷失敗", err, null);
+        });
+    }
+    function flowCabinetResolve(ip) {
+      if (flowCabinetBusy) return;
+      flowCabinetBusy = true;
+      flowShowMessage("info", "正在重查錯誤…");
+      fetch(deviceBridge + "/api/cab-error/refresh", {
+        method: "POST",
+        headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify({})
+      })
+        .then(function (response) {
+          return response.json().then(function (body) {
+            return { okHttp: response.ok, body: body };
+          });
+        })
+        .then(function (pack) {
+          flowCabinetBusy = false;
+          var body = pack && pack.body;
+          if (!pack.okHttp || (body && body.ok === false && body.message)) {
+            flowShowError("重查失敗", null, body || {});
+            return;
+          }
+          var key = String(ip || flowCabinetLinkedIp() || "");
+          if (body && body.hasCabError) {
+            flowCabinetErrorByIp[key] = {
+              ip: key,
+              errorSource: body.cabErrorSource != null ? String(body.cabErrorSource) : "",
+              errorCode: body.cabErrorCode != null ? String(body.cabErrorCode) : "",
+              errorMsg: body.cabErrorMsg,
+              hasCabError: true
+            };
+            flowCabinetRenderList(flowCabinetItems, "沒有掃到電控柜");
+            flowCabinetPaintIcon();
+            flowCabinetSetPowerIcon(false);
+            flowShowMessage("error", "錯誤尚未解決");
+            return;
+          }
+          if (key) delete flowCabinetErrorByIp[key];
+          if (lastDeviceState) {
+            paintDevice(flowCabinetDeviceState(lastDeviceState));
+          }
+          flowCabinetRenderList(flowCabinetItems, "沒有掃到電控柜");
+          flowCabinetPaintIcon();
+          flowCabinetSetPowerIcon(flowCabinetPass());
+          flowShowMessage("success", "錯誤已解決");
+        })
+        .catch(function (err) {
+          flowCabinetBusy = false;
+          flowShowError("重查失敗", err, null);
+        });
+    }
+    function flowPowerIsOn() {
+      var powered = lastDeviceState && lastDeviceState.powered;
+      return powered === 1 || powered === true || String(powered) === "1";
+    }
+    function flowEnableIsOn() {
+      var enabled = lastDeviceState && lastDeviceState.enabled;
+      return enabled === 1 || enabled === true || String(enabled) === "1";
+    }
+    function flowPowerPaintIcon() {
+      if (!powerTab) return;
+      var step = stepTabLockInfo("power");
+      var pass = flowCabinetPass();
+      var succ = Boolean(step.succ);
+      var busy = Boolean(flowPowerBusy || flowEnableBusy || step.stepBusy);
+      var locked = !pass || succ || busy;
+      var powered = pass && flowPowerIsOn();
+      var title = busy
+        ? (step.title || "上電進行中")
+        : (succ ? "請先撤銷後續步驟" : (pass ? "上電" : "請先完成電控柜連線且無錯誤"));
+      powerTab.classList.toggle("is-locked", locked);
+      powerTab.classList.toggle("is-powered", powered);
+      powerTab.disabled = false;
+      powerTab.title = title;
+      powerTab.setAttribute("aria-disabled", locked ? "true" : "false");
+    }
+    function flowEnablePaintIcon() {
+      if (!enableTab) return;
+      var step = stepTabLockInfo("enable");
+      var pass = flowCabinetPass();
+      var powered = pass && flowPowerIsOn();
+      var succ = Boolean(step.succ);
+      var busy = Boolean(flowPowerBusy || flowEnableBusy || step.stepBusy);
+      var locked = !powered || succ || busy;
+      var enabled = powered && flowEnableIsOn();
+      var title = busy
+        ? (step.title || "使能進行中")
+        : (succ ? "請先撤銷後續步驟" : (powered ? "使能" : "請先上電"));
+      enableTab.classList.toggle("is-locked", locked);
+      enableTab.classList.toggle("is-enabled", enabled);
+      enableTab.disabled = false;
+      enableTab.title = title;
+      enableTab.setAttribute("aria-disabled", locked ? "true" : "false");
+    }
+    function flowPowerClearUi() {
+      flowPowerActive = false;
+      if (flowCommandBar === "power:on" || flowCommandBar === "power:off") {
+        flowCommandBar = "";
+        flowApplyCommandBar();
+      }
+    }
+    function flowEnableClearUi() {
+      flowEnableActive = false;
+      if (flowCommandBar === "enable:on" || flowCommandBar === "enable:off") {
+        flowCommandBar = "";
+        flowApplyCommandBar();
+      }
+    }
+    function flowPowerLeave() {
+      if (flowPowerBusy) return;
+      flowPowerClearUi();
+      flowShowMessage("", "");
+    }
+    function flowEnableLeave() {
+      if (flowEnableBusy) return;
+      flowEnableClearUi();
+      flowShowMessage("", "");
+    }
+    function flowPowerOpen() {
+      flowPowerActive = true;
+      flowEnableActive = false;
+      flowNetworkActive = false;
+      flowCabinetActive = false;
+      if (networkPanel) networkPanel.hidden = true;
+      flowCommandBar = flowPowerIsOn() ? "power:off" : "power:on";
+      flowApplyCommandBar();
+      // icon enabled＝無柜錯誤；開底欄時清掉先前紅字，只顯示確認提示。
+      flowShowMessage("info", flowPowerIsOn() ? "確認下電" : "確認上電");
+      if (deviceStatus) {
+        deviceStatus.classList.remove("danger");
+        deviceStatus.textContent = "";
+      }
+      flowPowerPaintIcon();
+      flowEnablePaintIcon();
+    }
+    function flowEnableOpen() {
+      flowEnableActive = true;
+      flowPowerActive = false;
+      flowNetworkActive = false;
+      flowCabinetActive = false;
+      if (networkPanel) networkPanel.hidden = true;
+      flowCommandBar = flowEnableIsOn() ? "enable:off" : "enable:on";
+      flowApplyCommandBar();
+      flowShowMessage("info", flowEnableIsOn() ? "確認取消使能" : "確認使能");
+      flowPowerPaintIcon();
+      flowEnablePaintIcon();
+    }
+    function flowPowerSubmit() {
+      if (flowPowerBusy || flowEnableBusy) return;
+      if (flowCommandBar !== "power:on" && flowCommandBar !== "power:off") return;
+      var action = flowCommandBar === "power:off" ? "off" : "on";
+      var previousPowered = flowPowerIsOn();
+      flowPowerBusy = true;
+      flowApplyCommandBar();
+      flowPowerPaintIcon();
+      flowEnablePaintIcon();
+      flowShowMessage("info", action === "off" ? "正在下電…" : "正在上電…");
+      deviceEnqueue(function () { return devicePost("/api/power", { action: action }); })
+        .then(function (state) {
+          flowPowerBusy = false;
+          var code = state && state.errorCode != null ? String(state.errorCode) : "";
+          var ok = code === "0" && !(state && state.fault);
+          if (ok) {
+            paintDevice(state || {});
+            flowPowerClearUi();
+            flowShowMessage("success", action === "off" ? "已下電" : "已上電");
+            return;
+          }
+          var keep = Object.assign({}, state || lastDeviceState || {});
+          if (window.CabErrorLogic && window.CabErrorLogic.powerIconPoweredAfterReply) {
+            keep.powered = window.CabErrorLogic.powerIconPoweredAfterReply({
+              previousPowered: previousPowered,
+              errorCode: code,
+              action: action
+            }) ? 1 : 0;
+          } else {
+            keep.powered = previousPowered ? 1 : 0;
+          }
+          paintDevice(keep);
+          flowApplyCommandBar();
+          flowShowError(action === "off" ? "下電失敗" : "上電失敗", null, state || {});
+        })
+        .catch(function (err) {
+          flowPowerBusy = false;
+          flowApplyCommandBar();
+          flowPowerPaintIcon();
+          flowEnablePaintIcon();
+          flowShowError(action === "off" ? "下電失敗" : "上電失敗", err, null);
+        });
+    }
+    function flowEnableSubmit() {
+      if (flowPowerBusy || flowEnableBusy) return;
+      if (flowCommandBar !== "enable:on" && flowCommandBar !== "enable:off") return;
+      var action = flowCommandBar === "enable:off" ? "off" : "on";
+      var previousEnabled = flowEnableIsOn();
+      flowEnableBusy = true;
+      flowApplyCommandBar();
+      flowPowerPaintIcon();
+      flowEnablePaintIcon();
+      flowShowMessage("info", action === "off" ? "正在取消使能…" : "正在使能…");
+      var postTask = action === "off"
+        ? function () { return devicePost("/api/disable", {}); }
+        : function () { return devicePost("/api/enable", { action: "on" }); };
+      deviceEnqueue(postTask)
+        .then(function (state) {
+          flowEnableBusy = false;
+          var code = state && state.errorCode != null ? String(state.errorCode) : "";
+          var ok = code === "0" && !(state && state.fault);
+          if (ok) {
+            paintDevice(state || {});
+            flowEnableClearUi();
+            flowShowMessage("success", action === "off" ? "已取消使能" : "已使能");
+            return;
+          }
+          var keep = Object.assign({}, state || lastDeviceState || {});
+          if (window.CabErrorLogic && window.CabErrorLogic.enableIconAfterReply) {
+            keep.enabled = window.CabErrorLogic.enableIconAfterReply({
+              previousEnabled: previousEnabled,
+              errorCode: code,
+              action: action
+            }) ? 1 : 0;
+          } else {
+            keep.enabled = previousEnabled ? 1 : 0;
+          }
+          paintDevice(keep);
+          flowApplyCommandBar();
+          flowShowError(action === "off" ? "取消使能失敗" : "使能失敗", null, state || {});
+        })
+        .catch(function (err) {
+          flowEnableBusy = false;
+          flowApplyCommandBar();
+          flowPowerPaintIcon();
+          flowEnablePaintIcon();
+          flowShowError(action === "off" ? "取消使能失敗" : "使能失敗", err, null);
+        });
+    }
+    function flowIconClick(iconId) {
+      if (iconId === "network") {
+        if (!flowNetworkIsFrontline()) return;
+        if (flowNetworkBusy || flowPowerBusy || flowEnableBusy) return;
+        if (flowCommandBar === "network:disconnect") {
+          flowNetworkClearUi();
+          return;
+        }
+        if (!wifiConnected && flowNetworkActive && !networkPanel.hidden) {
+          flowNetworkClearUi();
+          return;
+        }
+        flowCabinetActive = false;
+        flowPowerClearUi();
+        flowEnableClearUi();
+        flowNetworkOpen();
+        return;
+      }
+      if (iconId === "cabinet") {
+        if (!flowCabinetIsFrontline()) return;
+        if (flowCabinetBusy || flowNetworkBusy || flowPowerBusy || flowEnableBusy) return;
+        if (flowCabinetActive && !networkPanel.hidden) {
+          flowCabinetCollapsePanel();
+          return;
+        }
+        if (flowCommandBar === "cabinet:disconnect" && networkPanel.hidden) {
+          flowCabinetCollapsePanel();
+          return;
+        }
+        flowNetworkActive = false;
+        flowPowerClearUi();
+        flowEnableClearUi();
+        flowCabinetOpen();
+        return;
+      }
+      if (iconId === "power") {
+        if (flowPowerBusy || flowEnableBusy || flowCabinetBusy || flowNetworkBusy) return;
+        var powerFlags = currentTabActiveFlags();
+        if (window.CabErrorLogic && window.CabErrorLogic.tabLockedBySuccessor
+          && window.CabErrorLogic.tabLockedBySuccessor("power", powerFlags)) {
+          return;
+        }
+        if (!flowCabinetPass()) return;
+        if (flowPowerActive && (flowCommandBar === "power:on" || flowCommandBar === "power:off")) {
+          flowPowerLeave();
+          return;
+        }
+        flowEnableClearUi();
+        flowPowerOpen();
+        return;
+      }
+      if (iconId === "enable") {
+        if (flowPowerBusy || flowEnableBusy || flowCabinetBusy || flowNetworkBusy) return;
+        var enableFlags = currentTabActiveFlags();
+        if (window.CabErrorLogic && window.CabErrorLogic.tabLockedBySuccessor
+          && window.CabErrorLogic.tabLockedBySuccessor("enable", enableFlags)) {
+          return;
+        }
+        if (!flowCabinetPass() || !flowPowerIsOn()) return;
+        if (flowEnableActive && (flowCommandBar === "enable:on" || flowCommandBar === "enable:off")) {
+          flowEnableLeave();
+          return;
+        }
+        flowPowerClearUi();
+        flowEnableOpen();
+      }
+    }
+    // 舊網絡 icon 流程（保留不刪、不再綁定）
+    function networkTabClickLegacy() {
+      if (networkTab.classList.contains("is-locked") || networkTab.getAttribute("aria-disabled") === "true") {
+        deviceStatus.hidden = false;
+        deviceStatus.classList.add("danger");
+        deviceStatus.textContent = networkTab.title || "請先撤銷後續步驟";
+        return;
+      }
       if (wifiConnected && wifiConnectedName) {
         if (networkMode === "wifi" && networkPanel.hidden && !deviceStop.hidden) {
           resetNetworkUi();
@@ -2481,9 +4250,29 @@
         return;
       }
       showNetworkChoices();
+    }
+    networkTab.addEventListener("click", function () {
+      flowIconClick("network");
     });
-    cabinetTab.addEventListener("click", () => {
-      if (cabinetTab.disabled) return;
+    flowApplyCommandBar();
+    if (powerTab) {
+      powerTab.addEventListener("click", function () {
+        flowIconClick("power");
+      });
+    }
+    if (enableTab) {
+      enableTab.addEventListener("click", function () {
+        flowIconClick("enable");
+      });
+    }
+    // 舊電控柜 icon 流程（保留不刪、不再綁定）
+    function cabinetTabClickLegacy() {
+      if (cabinetTab.classList.contains("is-locked") || cabinetTab.getAttribute("aria-disabled") === "true") {
+        deviceStatus.hidden = false;
+        deviceStatus.classList.add("danger");
+        deviceStatus.textContent = cabinetTab.title || "請先撤銷後續步驟";
+        return;
+      }
       if (!wifiConnected) {
         resetNetworkUi();
         deviceStatus.classList.add("danger");
@@ -2503,6 +4292,9 @@
         return;
       }
       showCabChoices();
+    }
+    cabinetTab.addEventListener("click", function () {
+      flowIconClick("cabinet");
     });
     document.addEventListener("keydown", (event) => {
       if (networkPanel.hidden || networkList.hidden) return;
@@ -2519,15 +4311,45 @@
       } else {
         next = current < 0 ? items.length - 1 : Math.max(0, current - 1);
       }
+      if (flowCommandBar === "network:connect" || flowCommandBar === "network:disconnect") {
+        flowNetworkSelectSsid(items[next]);
+        return;
+      }
+      if (flowCommandBar === "cabinet:connect" || flowCommandBar === "cabinet:disconnect" || flowCabinetActive) {
+        flowCabinetSelectItem(items[next]);
+        return;
+      }
       selectNetworkItem(items[next]);
     });
     deviceConnect.addEventListener("click", () => {
+      if (flowCommandBar === "network:connect") {
+        flowNetworkConnect();
+        return;
+      }
+      if (flowCommandBar === "network:disconnect") return;
+      if (flowCommandBar === "cabinet:connect") {
+        flowCabinetConnect();
+        return;
+      }
+      if (flowCommandBar === "cabinet:disconnect") return;
+      if (flowCommandBar === "power:on" || flowCommandBar === "power:off") {
+        flowPowerSubmit();
+        return;
+      }
+      if (flowCommandBar === "enable:on" || flowCommandBar === "enable:off") {
+        flowEnableSubmit();
+        return;
+      }
       if (networkMode === "cab_error") {
         refreshCabErrorDetail();
         return;
       }
       if (networkMode === "power") {
         submitPowerConfirm();
+        return;
+      }
+      if (networkMode === "enable") {
+        submitEnableConfirm();
         return;
       }
       if (networkMode === "cab") {
@@ -2586,6 +4408,10 @@
             selectedNetwork = { name: wifiConnectedName };
             paintWifiIcon();
             resetNetworkUi();
+            fetch(deviceBridge + "/api/state")
+              .then(function (response) { return response.json(); })
+              .then(function (state) { paintDevice(state); })
+              .catch(function () {});
             return;
           }
           wifiConnected = false;
@@ -2606,6 +4432,22 @@
         });
     });
     deviceDisconnect.addEventListener("click", () => {
+      if (flowCommandBar === "network:connect" || flowCommandBar === "network:disconnect") {
+        flowNetworkLeave();
+        return;
+      }
+      if (flowCommandBar === "cabinet:connect" || flowCommandBar === "cabinet:disconnect") {
+        flowCabinetLeave();
+        return;
+      }
+      if (flowCommandBar === "power:on" || flowCommandBar === "power:off") {
+        flowPowerLeave();
+        return;
+      }
+      if (flowCommandBar === "enable:on" || flowCommandBar === "enable:off") {
+        flowEnableLeave();
+        return;
+      }
       if (networkMode === "cab_error") {
         leaveCabErrorDetail();
         return;
@@ -2614,10 +4456,24 @@
         leavePowerConfirmDetail();
         return;
       }
+      if (networkMode === "enable") {
+        leaveEnableConfirmDetail();
+        return;
+      }
       restoreActionLabels();
       resetNetworkUi();
     });
     deviceStop.addEventListener("click", () => {
+      if (flowCommandBar === "network:disconnect") {
+        flowNetworkDisconnect();
+        return;
+      }
+      if (flowCommandBar === "network:connect") return;
+      if (flowCommandBar === "cabinet:disconnect") {
+        flowCabinetDisconnect();
+        return;
+      }
+      if (flowCommandBar === "cabinet:connect") return;
       deviceBusy = true;
       deviceStatus.classList.remove("danger");
       deviceStatus.classList.remove("live");
@@ -2661,6 +4517,10 @@
             selectedCabIp = "";
             paintWifiIcon();
             resetNetworkUi();
+            fetch(deviceBridge + "/api/state")
+              .then(function (response) { return response.json(); })
+              .then(function (state) { paintDevice(state); })
+              .catch(function () {});
             return;
           }
           deviceStatus.classList.add("danger");
@@ -2672,10 +4532,91 @@
           deviceStatus.textContent = "聯接服務未開啟";
         });
     });
+    function setLinkCheckBusy(busy) {
+      linkCheckBusy = Boolean(busy);
+      if (linkCheckBtn) {
+        linkCheckBtn.disabled = linkCheckBusy;
+        linkCheckBtn.setAttribute("aria-busy", linkCheckBusy ? "true" : "false");
+      }
+      if (linkCheckStatus) {
+        if (linkCheckBusy) {
+          linkCheckStatus.hidden = false;
+          linkCheckStatus.textContent = LINK_CHECK_BUSY_TEXT;
+        } else {
+          linkCheckStatus.hidden = true;
+        }
+      }
+    }
+    // 檢查失敗／逾時：四 icon 全灰，不保留舊狀態。
+    function clearLinkIconsToGray() {
+      wifiConnected = false;
+      wifiConnectedName = "";
+      wifiCabIp = "";
+      paintWifiIcon();
+      paintDevice({
+        connected: false,
+        powered: 0,
+        enabled: 0,
+        fault: false,
+        message: "",
+        joints: [],
+        read_only: true
+      });
+    }
+    function fetchJsonWithTimeout(url, timeoutMs) {
+      var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+      var timer = null;
+      var fetchOpts = controller ? { signal: controller.signal } : undefined;
+      var fetchPromise = fetch(url, fetchOpts).then(function (response) { return response.json(); });
+      var timeoutPromise = new Promise(function (_, reject) {
+        timer = setTimeout(function () {
+          if (controller) controller.abort();
+          reject(new Error("timeout"));
+        }, timeoutMs);
+      });
+      return Promise.race([fetchPromise, timeoutPromise]).finally(function () {
+        if (timer) clearTimeout(timer);
+      });
+    }
+    // 唯讀重查網絡／電控柜／上電／使能；不送上電、使能、點動、停止、清錯。
+    function runLinkCheck() {
+      if (linkCheckBusy) return;
+      setLinkCheckBusy(true);
+      Promise.all([
+        fetchJsonWithTimeout(deviceBridge + "/api/wifi/current", LINK_CHECK_TIMEOUT_MS),
+        fetchJsonWithTimeout(deviceBridge + "/api/state", LINK_CHECK_TIMEOUT_MS)
+      ])
+        .then(function (results) {
+          var wifiBody = results[0];
+          var state = results[1];
+          if (wifiBody && wifiBody.ok && wifiBody.connected && wifiBody.name) {
+            wifiConnected = true;
+            wifiConnectedName = wifiBody.name;
+            wifiCabIp = wifiBody.cab_ip || "";
+            selectedNetwork = { name: wifiConnectedName };
+          } else {
+            wifiConnected = false;
+            wifiConnectedName = "";
+            wifiCabIp = "";
+          }
+          paintWifiIcon();
+          paintDevice(state);
+          setLinkCheckBusy(false);
+        })
+        .catch(function () {
+          clearLinkIconsToGray();
+          setLinkCheckBusy(false);
+        });
+    }
+    if (linkCheckBtn) {
+      linkCheckBtn.addEventListener("click", runLinkCheck);
+    }
     function syncWifiCurrent() {
+      if (linkCheckBusy) return;
       fetch(deviceBridge + "/api/wifi/current")
         .then(function (response) { return response.json(); })
         .then(function (body) {
+          if (linkCheckBusy) return;
           if (body && body.ok && body.connected && body.name) {
             wifiConnected = true;
             wifiConnectedName = body.name;
@@ -2690,44 +4631,75 @@
         })
         .catch(function () {});
     }
-    if (powerTab) {
-      powerTab.addEventListener("click", function () {
-        if (deviceBusy) return;
-        var flags = currentTabActiveFlags();
-        var successorLocked = window.CabErrorLogic && window.CabErrorLogic.tabLockedBySuccessor
-          ? window.CabErrorLogic.tabLockedBySuccessor("power", flags)
-          : false;
-        if (successorLocked) {
-          deviceStatus.hidden = false;
-          deviceStatus.classList.add("danger");
-          deviceStatus.textContent = "請先撤銷後續步驟";
-          return;
-        }
-        var reason = powerBlockReason(lastDeviceState);
-        if (reason) {
-          deviceStatus.hidden = false;
-          deviceStatus.classList.add("danger");
-          deviceStatus.textContent = reason;
-          return;
-        }
-        if (networkMode === "power" && !networkPanel.hidden) {
-          leavePowerConfirmDetail();
-          return;
-        }
-        paintPowerConfirmDetail(lastDeviceState);
-      });
+    // 舊上電 click（保留不刪、不再綁定）
+    function powerTabClickLegacy() {
+      if (deviceBusy) return;
+      var flags = currentTabActiveFlags();
+      var successorLocked = window.CabErrorLogic && window.CabErrorLogic.tabLockedBySuccessor
+        ? window.CabErrorLogic.tabLockedBySuccessor("power", flags)
+        : false;
+      if (successorLocked) {
+        deviceStatus.hidden = false;
+        deviceStatus.classList.add("danger");
+        deviceStatus.textContent = "請先撤銷後續步驟";
+        return;
+      }
+      var reason = powerBlockReason(lastDeviceState);
+      if (reason) {
+        deviceStatus.hidden = false;
+        deviceStatus.classList.add("danger");
+        deviceStatus.textContent = reason;
+        return;
+      }
+      if (networkMode === "enable" && !networkPanel.hidden) {
+        leaveEnableConfirmDetail();
+      }
+      if (networkMode === "power" && !networkPanel.hidden) {
+        leavePowerConfirmDetail();
+        return;
+      }
+      paintPowerConfirmDetail(lastDeviceState);
+    }
+    // 舊使能 click（保留不刪、不再綁定）
+    function enableTabClickLegacy() {
+      if (deviceBusy) return;
+      var flags = currentTabActiveFlags();
+      var successorLocked = window.CabErrorLogic && window.CabErrorLogic.tabLockedBySuccessor
+        ? window.CabErrorLogic.tabLockedBySuccessor("enable", flags)
+        : false;
+      if (successorLocked) {
+        deviceStatus.hidden = false;
+        deviceStatus.classList.add("danger");
+        deviceStatus.textContent = "請先撤銷後續步驟";
+        return;
+      }
+      var reason = enableBlockReason(lastDeviceState);
+      if (reason) {
+        deviceStatus.hidden = false;
+        deviceStatus.classList.add("danger");
+        deviceStatus.textContent = reason;
+        return;
+      }
+      if (networkMode === "power" && !networkPanel.hidden) {
+        leavePowerConfirmDetail();
+      }
+      if (networkMode === "enable" && !networkPanel.hidden) {
+        leaveEnableConfirmDetail();
+        return;
+      }
+      paintEnableConfirmDetail(lastDeviceState);
     }
     paintPowerEnableIcons(null);
+    flowCabinetSetPowerIcon(false);
     applyJointReadOnly();
     syncWifiCurrent();
     setInterval(syncWifiCurrent, 4000);
-    setInterval(() => {
-      if (deviceBusy) return;
-      fetch(deviceBridge + "/api/state")
-        .then((response) => response.json())
-        .then((state) => { if (!deviceBusy) paintDevice(state); })
-        .catch(() => { if (!deviceBusy) paintDevice({ connected: false, fault: true, message: "聯接服務未開啟", joints: [], read_only: true }); });
-    }, 500);
+    fetch(deviceBridge + "/api/state")
+      .then(function (response) { return response.json(); })
+      .then(function (state) { paintDevice(state); })
+      .catch(function () {
+        paintDevice({ connected: false, fault: true, message: "聯接服務未開啟", joints: [], read_only: true });
+      });
   </script>
 </body>
 </html>

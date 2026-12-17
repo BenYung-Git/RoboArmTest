@@ -38,11 +38,16 @@
     return { records: next, removed: next.length !== list.length };
   }
 
+  function isDemoSelection(value) {
+    return String(value == null ? "" : value) === "demo";
+  }
+
   var api = {
     formatCabLabel: formatCabLabel,
     optionValueForIp: optionValueForIp,
     upsertCabRecord: upsertCabRecord,
-    removeCabRecord: removeCabRecord
+    removeCabRecord: removeCabRecord,
+    isDemoSelection: isDemoSelection
   };
 
   if (typeof module !== "undefined" && module.exports) {

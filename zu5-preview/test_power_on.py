@@ -178,13 +178,19 @@ class PowerOnGuardTests(unittest.TestCase):
         self.assertEqual(self.ephemeral.sent, [])
         self.assertIn("未連接", handler._payload.get("message", ""))
 
-    def test_connected_not_left_allow_false_no_send(self):
+    def test_connected_without_ack_still_sends_when_no_cab_error(self):
+        """無 hasCabError 時不要求 cab_error_acknowledged；可直接送 power_on。"""
         self.robot.cab_error_acknowledged = False
+        reply = json.dumps(
+            {"cmdName": "power_on", "errorCode": "0", "errorMsg": ""}
+        ).encode("utf-8")
+        self.ephemeral.replies = [reply]
         with mock.patch.object(db, "_query_cabinet_info", return_value=self._good_cab()):
-            handler = self._power("on")
-        self.assertEqual(handler._code, 400)
-        self.assertEqual(self.ephemeral.sent, [])
-        self.assertIn("離開", handler._payload.get("message", ""))
+            with self._patch_ephemeral_socket():
+                handler = self._power("on")
+        self.assertEqual(handler._code, 200)
+        self.assertEqual(_cmds(self.ephemeral.sent), ["power_on"])
+        self.assertNotIn("離開", handler._payload.get("message", ""))
 
     def test_connected_left_allow_true_sends_power_on(self):
         reply = json.dumps(
@@ -303,6 +309,34 @@ class PowerOnGuardTests(unittest.TestCase):
         self.assertTrue(db.cabinet_has_error({"errorSource": "command", "errorCode": "3", "errorMsg": ""}))
         self.assertTrue(db.cabinet_has_error({"errorSource": "command", "errorCode": "0", "errorMsg": "x"}))
         self.assertTrue(db.cabinet_has_error({"errorSource": "local", "errorCode": "", "errorMsg": ""}))
+
+    def test_apply_status_unpowered_not_fault(self):
+        """未上電／未使能只寫 message，不可 fault（否則連線後誤示危險）。"""
+        self.robot.powered = 1
+        self.robot.enabled = 1
+        self.robot.estop = 0
+        self.robot.fault = False
+        self.robot.apply_status({
+            "powered_on": 0,
+            "enabled": 0,
+            "emergency_stop": 0,
+            "joint_actual_position": [0, 0, 0, 0, 0, 0],
+        })
+        self.assertEqual(self.robot.powered, 0)
+        self.assertEqual(self.robot.enabled, 0)
+        self.assertFalse(self.robot.fault)
+        self.assertIn("未上電", self.robot.message)
+        self.assertIn("未使能", self.robot.message)
+        self.assertTrue(self.robot.command is self.main)
+
+    def test_apply_status_estop_is_fault(self):
+        self.robot.apply_status({
+            "powered_on": 1,
+            "enabled": 1,
+            "emergency_stop": 1,
+        })
+        self.assertTrue(self.robot.fault)
+        self.assertIn("急停", self.robot.message)
 
     def test_power_on_slow_reply_success_still_connected(self):
         """Simulate delayed controller reply; still under 30s timeout."""

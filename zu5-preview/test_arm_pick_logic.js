@@ -56,6 +56,12 @@ function testFailurePathDoesNotAdd() {
   assert.strictEqual(records.length, 0);
 }
 
+function testIsDemoSelection() {
+  assert.strictEqual(logic.isDemoSelection("demo"), true);
+  assert.strictEqual(logic.isDemoSelection("cab:10.5.5.100"), false);
+  assert.strictEqual(logic.isDemoSelection(""), false);
+}
+
 var tests = [
   testFormatWithSsid,
   testFormatWithoutSsid,
@@ -64,7 +70,8 @@ var tests = [
   testUpsertNoDuplicate,
   testUpsertNoIpMeansNoAdd,
   testRemove,
-  testFailurePathDoesNotAdd
+  testFailurePathDoesNotAdd,
+  testIsDemoSelection
 ];
 
 var failed = 0;

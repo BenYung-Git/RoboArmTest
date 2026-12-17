@@ -18,15 +18,31 @@ PORT = 8766
 COMMAND_PORT = 10001
 STATUS_PORT = 10000
 JOG_SPEED = 10
+# J5/J6 only; match index.html JOINTS[4]/[5] lower/upper in degrees (rad ±6.28).
+JOG_ALLOWED_JOINTS = (4, 5)
+J5_MIN_DEG = -359.8
+J5_MAX_DEG = 359.8
+J6_MIN_DEG = -359.8
+J6_MAX_DEG = 359.8
+JOG_MAX_HOLD_SEC = 20
+JOG_HEARTBEAT_TIMEOUT_SEC = 2.0
+JOG_LIMIT_EPS_DEG = 0.05
 # TCP 10001 JSON power_on (1.5.13 doc basis: 未確認). Success when errorCode == "0".
 POWER_ON_CMD = {"cmdName": "power_on"}
 # TCP 10001 JSON power_off: JAKA TCP/IP V1.7.2 §6.2; 1.5.13 basis: 未確認.
 POWER_OFF_CMD = {"cmdName": "power_off"}
+# TCP 10001 JSON enable_robot (1.5.13 doc basis: 未確認). Success when errorCode == "0".
+ENABLE_ROBOT_CMD = {"cmdName": "enable_robot"}
+# TCP 10001 JSON disable_robot (下使能). Success when errorCode == "0".
+# Optional reply key "enabled status" (key has space) is UX-only, not a success criterion.
+DISABLE_ROBOT_CMD = {"cmdName": "disable_robot"}
 POWER_STATUS_TIMEOUT_SEC = 15
-# Command socket default (connect / short cmds). Power uses longer temporary timeouts.
+# Command socket default (connect / short cmds). Power / enable use longer temporary timeouts.
 COMMAND_SOCK_TIMEOUT_SEC = 2.0
 POWER_ON_RECV_TIMEOUT_SEC = 30.0
 POWER_OFF_RECV_TIMEOUT_SEC = 10.0
+ENABLE_ROBOT_RECV_TIMEOUT_SEC = 15.0
+DISABLE_ROBOT_RECV_TIMEOUT_SEC = 10.0
 
 
 def _error_msg_nonempty(error_msg):
@@ -55,8 +71,14 @@ def _robot_powered_is_on(value):
     return value in (1, True, "1")
 
 
+def _robot_enabled_is_on(value):
+    return value in (1, True, "1")
+
+
 def _robot_estop_active(value):
     return value not in (None, 0, False, "0")
+
+
 _SSID_LINE = re.compile(r"^SSID\s+\d+\s*:\s*(.*)$")
 _AUTH_LINE = re.compile(r"^Authentication\s*:\s*(.*)$", re.IGNORECASE)
 _ENCRYPT_LINE = re.compile(r"^Encryption\s*:\s*(.*)$", re.IGNORECASE)
@@ -582,6 +604,138 @@ class RobotLink:
         self.cab_error_acknowledged = False
         # After power recv timeout / JSON parse fail: drain before next transact.
         self.command_needs_drain = False
+        self._jog_joint = None
+        self._jog_direction = None
+        self._jog_started_at = None
+        self._jog_last_heartbeat = None
+        self._jog_watch_stop = threading.Event()
+        self._jog_watch_thread = threading.Thread(target=self._jog_watch_loop, daemon=True)
+        self._jog_watch_thread.start()
+
+    def _joint_limits_deg(self, joint):
+        if joint == 4:
+            return J5_MIN_DEG, J5_MAX_DEG
+        if joint == 5:
+            return J6_MIN_DEG, J6_MAX_DEG
+        return None
+
+    def _jog_watch_loop(self):
+        while not self._jog_watch_stop.wait(0.2):
+            self._jog_watch_tick()
+
+    def _jog_watch_tick(self):
+        with self.lock:
+            if self._jog_joint is None:
+                return
+            now = time.monotonic()
+            started = self._jog_started_at
+            beat = self._jog_last_heartbeat
+            joint = self._jog_joint
+            direction = self._jog_direction
+            if started is not None and (now - started) >= JOG_MAX_HOLD_SEC:
+                self._stop_active_jog_locked("點動最長按住時間到")
+                return
+            if beat is not None and (now - beat) >= JOG_HEARTBEAT_TIMEOUT_SEC:
+                self._stop_active_jog_locked("點動心跳逾時")
+                return
+            if direction is not None and self._jog_blocked_by_limit_locked(joint, direction):
+                self._stop_active_jog_locked("已達關節限位")
+
+    def _touch_jog_heartbeat_locked(self):
+        if self._jog_joint is not None:
+            self._jog_last_heartbeat = time.monotonic()
+
+    def _clear_jog_state_locked(self):
+        self._jog_joint = None
+        self._jog_direction = None
+        self._jog_started_at = None
+        self._jog_last_heartbeat = None
+
+    def _stop_active_jog_locked(self, message=None):
+        joint = self._jog_joint
+        self._clear_jog_state_locked()
+        if joint is None:
+            return None
+        reply = self.stop(joint)
+        if message:
+            self.message = message
+        return reply
+
+    def _jog_blocked_by_limit_locked(self, joint, direction):
+        limits = self._joint_limits_deg(joint)
+        if limits is None:
+            return True
+        lo, hi = limits
+        ang = None
+        if isinstance(self.joints, list) and joint < len(self.joints):
+            ang = self.joints[joint]
+        if ang is None:
+            return False
+        try:
+            ang = float(ang)
+        except (TypeError, ValueError):
+            return False
+        if direction > 0 and ang >= (hi - JOG_LIMIT_EPS_DEG):
+            return True
+        if direction < 0 and ang <= (lo + JOG_LIMIT_EPS_DEG):
+            return True
+        return False
+
+    def api_jog(self, joint, direction):
+        try:
+            joint = int(joint)
+            direction = int(direction)
+        except (TypeError, ValueError):
+            state = self.snapshot()
+            state["message"] = "搖控參數不正確"
+            state["fault"] = True
+            return state, 400
+        if joint not in JOG_ALLOWED_JOINTS or direction not in (-1, 1):
+            state = self.snapshot()
+            state["message"] = "只允許 J5／J6 點動"
+            state["fault"] = True
+            return state, 403
+        with self.lock:
+            if self.command is None:
+                state = self.snapshot()
+                state["message"] = "未連接"
+                state["fault"] = True
+                return state, 400
+            if self._jog_blocked_by_limit_locked(joint, direction):
+                if self._jog_joint is not None:
+                    self._stop_active_jog_locked("已達關節限位")
+                state = self.snapshot()
+                state["message"] = "已達關節限位"
+                state["fault"] = True
+                return state, 403
+            now = time.monotonic()
+            if self._jog_joint != joint:
+                self._jog_started_at = now
+            self._jog_joint = joint
+            self._jog_direction = direction
+            self._jog_last_heartbeat = now
+        return self.jog(joint, direction), 200
+
+    def api_stop(self, joint=None):
+        try:
+            if joint is not None and joint != "":
+                joint = int(joint)
+            else:
+                joint = None
+        except (TypeError, ValueError):
+            state = self.snapshot()
+            state["message"] = "搖控參數不正確"
+            state["fault"] = True
+            return state, 400
+        with self.lock:
+            if joint is None:
+                joint = self._jog_joint
+            self._clear_jog_state_locked()
+            if self.command is None:
+                return self.snapshot(), 200
+            if joint is None:
+                return self.snapshot(), 200
+        return self.stop(joint), 200
 
     def _cab_error_item(self):
         return {
@@ -627,6 +781,7 @@ class RobotLink:
 
     def snapshot(self):
         with self.lock:
+            self._touch_jog_heartbeat_locked()
             cab_item = self._cab_error_item()
             return {
                 "connected": self.command is not None,
@@ -649,6 +804,13 @@ class RobotLink:
             }
 
     def close_all(self, message, fault):
+        joint = self._jog_joint
+        self._clear_jog_state_locked()
+        if joint is not None and self.command is not None:
+            try:
+                self.stop(joint)
+            except OSError:
+                pass
         self.stop_status.set()
         for sock in (self.command, self.status):
             if sock is not None:
@@ -784,21 +946,36 @@ class RobotLink:
                 self.joints = [float(value) for value in joints[:6]]
             if "powered_on" in packet:
                 self.powered = packet.get("powered_on")
+                # 未上電時使能無意義；避免 status 漏帶 enabled 造成前端 successor 誤鎖電控柜。
+                if not _robot_powered_is_on(self.powered):
+                    self.enabled = 0
             if "enabled" in packet:
-                self.enabled = packet.get("enabled")
+                if _robot_powered_is_on(self.powered):
+                    self.enabled = packet.get("enabled")
+                else:
+                    self.enabled = 0
             if "emergency_stop" in packet:
                 self.estop = packet.get("emergency_stop")
+            if (
+                self._jog_joint is not None
+                and self._jog_direction is not None
+                and self._jog_blocked_by_limit_locked(self._jog_joint, self._jog_direction)
+            ):
+                self._stop_active_jog_locked("已達關節限位")
             if self.command is not None:
+                # 未上電／未使能是正常步驟狀態，只寫入 message，絕不可當 fault。
+                # 舊邏輯 fault=bool(extra) 會在連線成功後誤標危險，前端呈紅字／誤判失敗。
                 extra = []
                 if self.powered in (0, False):
                     extra.append("未上電")
                 if self.enabled in (0, False):
                     extra.append("未使能")
-                if self.estop not in (None, 0, False):
+                estop_on = self.estop not in (None, 0, False, "0")
+                if estop_on:
                     extra.append("急停")
                 suffix = (" · " + "、".join(extra)) if extra else ""
                 self.message = "已連接 " + self.ip + suffix
-                self.fault = bool(extra)
+                self.fault = bool(estop_on)
 
     def _drain_command_socket(self):
         """Non-blocking discard of residual bytes after timeout/parse fail."""
@@ -952,12 +1129,9 @@ class RobotLink:
                 self.fault = True
                 return False, self.snapshot(), 400
             self.apply_cab_error_item(info)
+            # 無柜錯誤即可上電／斷電；不再要求 cab_error_acknowledged（前端 icon enabled＝無 hasCabError）。
             if cabinet_has_error(info):
                 self.message = "存在錯誤訊息，拒絕" + verb
-                self.fault = True
-                return False, self.snapshot(), 400
-            if not self.cab_error_acknowledged:
-                self.message = "請先離開錯誤訊息畫面"
                 self.fault = True
                 return False, self.snapshot(), 400
             if _robot_estop_active(self.estop):
@@ -1118,9 +1292,141 @@ class RobotLink:
                 self.fault = True
                 return self.snapshot(), 400
             self.powered = 0
+            self.enabled = 0
             self.error_code = "0"
             self.error_msg = ""
             self.message = "已斷電 " + self.ip
+            self.fault = False
+            return self.snapshot(), 200
+
+    def _enable_safety_gate(self, verb):
+        """Pre-checks for enable_robot. Returns (ok, snapshot_or_none, http_code)."""
+        ok, snap, code = self._power_safety_gate(verb)
+        if not ok:
+            return False, snap, code
+        with self.lock:
+            if not _robot_powered_is_on(self.powered):
+                self.message = "請先上電"
+                self.fault = True
+                return False, self.snapshot(), 400
+            return True, None, 200
+
+    def enable_robot(self):
+        ok, snap, code = self._enable_safety_gate("使能")
+        if not ok:
+            return snap, code
+        with self.lock:
+            if _robot_enabled_is_on(self.enabled):
+                self.message = "已使能"
+                self.fault = False
+                self.error_code = "0"
+                return self.snapshot(), 400
+            ip = self.ip
+        try:
+            reply = self._transact_ephemeral(
+                ip, dict(ENABLE_ROBOT_CMD), ENABLE_ROBOT_RECV_TIMEOUT_SEC
+            )
+        except socket.timeout:
+            with self.lock:
+                self.message = "使能逾時，未收到控制器回覆"
+                self.fault = True
+                self.error_code = ""
+                self.error_msg = ""
+                return self.snapshot(), 400
+        except json.JSONDecodeError:
+            with self.lock:
+                self.message = "回覆解析失敗"
+                self.fault = True
+                self.error_code = ""
+                self.error_msg = ""
+                return self.snapshot(), 400
+        except OSError as exc:
+            print("enable_robot ephemeral OSError: %s" % exc, flush=True)
+            with self.lock:
+                self.message = "使能通訊失敗（主連線仍保留）"
+                self.fault = True
+                self.error_code = ""
+                self.error_msg = str(exc)
+                return self.snapshot(), 500
+        with self.lock:
+            if self.command is None or self.ip != ip:
+                self.message = "未連接"
+                self.fault = True
+                return self.snapshot(), 400
+            if not reply or str(reply.get("errorCode", "1")) != "0":
+                fail_code = str(reply.get("errorCode", "")) if reply else ""
+                self.error_code = fail_code
+                self.error_msg = str(reply.get("errorMsg", "")) if reply else ""
+                self.message = "使能指令失敗" + (("：" + fail_code) if fail_code else "")
+                self.fault = True
+                return self.snapshot(), 400
+            self.enabled = 1
+            self.error_code = "0"
+            self.error_msg = ""
+            self.message = "已使能 " + self.ip
+            self.fault = False
+            return self.snapshot(), 200
+
+    def disable_robot(self):
+        """下使能：獨立短連線送 disable_robot；不改 powered、不關主連線。"""
+        ok, snap, code = self._enable_safety_gate("下使能")
+        if not ok:
+            return snap, code
+        with self.lock:
+            if not _robot_enabled_is_on(self.enabled):
+                self.message = "未使能"
+                self.fault = False
+                self.error_code = "0"
+                return self.snapshot(), 400
+            ip = self.ip
+        try:
+            reply = self._transact_ephemeral(
+                ip, dict(DISABLE_ROBOT_CMD), DISABLE_ROBOT_RECV_TIMEOUT_SEC
+            )
+        except socket.timeout:
+            with self.lock:
+                self.message = "下使能逾時，未收到控制器回覆"
+                self.fault = True
+                self.error_code = ""
+                self.error_msg = ""
+                return self.snapshot(), 400
+        except json.JSONDecodeError:
+            with self.lock:
+                self.message = "回覆解析失敗"
+                self.fault = True
+                self.error_code = ""
+                self.error_msg = ""
+                return self.snapshot(), 400
+        except OSError as exc:
+            print("disable_robot ephemeral OSError: %s" % exc, flush=True)
+            with self.lock:
+                self.message = "下使能通訊失敗（主連線仍保留）"
+                self.fault = True
+                self.error_code = ""
+                self.error_msg = str(exc)
+                return self.snapshot(), 500
+        with self.lock:
+            if self.command is None or self.ip != ip:
+                self.message = "未連接"
+                self.fault = True
+                return self.snapshot(), 400
+            if not reply or str(reply.get("errorCode", "1")) != "0":
+                fail_code = str(reply.get("errorCode", "")) if reply else ""
+                self.error_code = fail_code
+                self.error_msg = str(reply.get("errorMsg", "")) if reply else ""
+                self.message = "下使能指令失敗" + (("：" + fail_code) if fail_code else "")
+                self.fault = True
+                return self.snapshot(), 400
+            # Success: errorCode == "0" only. "enabled status" (key has space) is optional UX.
+            enabled_status = reply.get("enabled status")
+            self.enabled = 0
+            # Keep powered unchanged — 斷能不得一併斷電。
+            self.error_code = "0"
+            self.error_msg = ""
+            extra = ""
+            if enabled_status is not None and str(enabled_status) != "":
+                extra = " · enabled status=" + str(enabled_status)
+            self.message = "已斷能 " + self.ip + extra
             self.fault = False
             return self.snapshot(), 200
 
@@ -1176,6 +1482,31 @@ class Handler(BaseHTTPRequestHandler):
             self.end_json(ROBOT.disconnect())
         elif path == "/api/cab-error/ack":
             self.end_json(ROBOT.acknowledge_cab_error())
+        elif path == "/api/cab-error/refresh":
+            info = ROBOT.refresh_cab_error_snapshot()
+            if info is None:
+                self.end_json(
+                    {
+                        "ok": False,
+                        "message": "未連接電控柜",
+                        "hasCabError": False,
+                        "cabErrorSource": "",
+                        "cabErrorCode": "",
+                        "cabErrorMsg": "",
+                    },
+                    400,
+                )
+            else:
+                self.end_json(
+                    {
+                        "ok": True,
+                        "message": "",
+                        "hasCabError": cabinet_has_error(info),
+                        "cabErrorSource": str(info.get("errorSource") or ""),
+                        "cabErrorCode": "" if info.get("errorCode") is None else str(info.get("errorCode")),
+                        "cabErrorMsg": info.get("errorMsg") if info.get("errorMsg") is not None else "",
+                    }
+                )
         elif path == "/api/power":
             action = str(body.get("action", "")).strip().lower()
             if action == "on":
@@ -1189,11 +1520,25 @@ class Handler(BaseHTTPRequestHandler):
                 state["message"] = "僅支援 action=on 或 action=off"
                 state["fault"] = True
                 self.end_json(state, 400)
-        elif path == "/api/jog" or path == "/api/stop":
-            state = ROBOT.snapshot()
-            state["message"] = "只讀模式"
-            state["fault"] = True
-            self.end_json(state, 403)
+        elif path == "/api/enable":
+            action = str(body.get("action", "")).strip().lower()
+            if action == "on":
+                state, code = ROBOT.enable_robot()
+                self.end_json(state, code)
+            else:
+                state = ROBOT.snapshot()
+                state["message"] = "僅支援 action=on；斷能請用 /api/disable"
+                state["fault"] = True
+                self.end_json(state, 400)
+        elif path == "/api/disable":
+            state, code = ROBOT.disable_robot()
+            self.end_json(state, code)
+        elif path == "/api/jog":
+            state, code = ROBOT.api_jog(body.get("joint"), body.get("direction"))
+            self.end_json(state, code)
+        elif path == "/api/stop":
+            state, code = ROBOT.api_stop(body.get("joint"))
+            self.end_json(state, code)
         else:
             self.end_json({"message": "找不到"}, 404)
 
