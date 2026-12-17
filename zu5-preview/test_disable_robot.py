@@ -124,15 +124,6 @@ class DisableRobotGuardTests(unittest.TestCase):
         handler.do_POST()
         return handler
 
-    def _good_cab(self):
-        return {
-            "errorSource": "command",
-            "errorCode": "0",
-            "errorMsg": "",
-            "ip": "10.5.5.100",
-            "selectable": True,
-        }
-
     def _patch_ephemeral_socket(self):
         return mock.patch.object(db.socket, "socket", return_value=self.ephemeral)
 
@@ -146,9 +137,8 @@ class DisableRobotGuardTests(unittest.TestCase):
             }
         ).encode("utf-8")
         self.ephemeral.replies = [reply]
-        with mock.patch.object(db, "_query_cabinet_info", return_value=self._good_cab()):
-            with self._patch_ephemeral_socket():
-                handler = self._disable()
+        with self._patch_ephemeral_socket():
+            handler = self._disable()
         self.assertEqual(handler._code, 200)
         self.assertEqual(handler._payload.get("errorCode"), "0")
         self.assertTrue(handler._payload.get("enabled") in (0, False, "0"))
@@ -165,9 +155,8 @@ class DisableRobotGuardTests(unittest.TestCase):
             {"cmdName": "disable_robot", "errorCode": "0", "errorMsg": ""}
         ).encode("utf-8")
         self.ephemeral = ScriptedSocket(replies=[reply], recv_delay=0.05)
-        with mock.patch.object(db, "_query_cabinet_info", return_value=self._good_cab()):
-            with self._patch_ephemeral_socket():
-                handler = self._disable()
+        with self._patch_ephemeral_socket():
+            handler = self._disable()
         self.assertEqual(handler._code, 200)
         self.assertEqual(handler._payload.get("errorCode"), "0")
         self.assertTrue(handler._payload.get("powered") in (1, True, "1"))
@@ -177,9 +166,8 @@ class DisableRobotGuardTests(unittest.TestCase):
 
     def test_disable_timeout_keeps_main_link(self):
         self.ephemeral = ScriptedSocket(recv_error=socket.timeout("timed out"))
-        with mock.patch.object(db, "_query_cabinet_info", return_value=self._good_cab()):
-            with self._patch_ephemeral_socket():
-                handler = self._disable()
+        with self._patch_ephemeral_socket():
+            handler = self._disable()
         self.assertEqual(handler._code, 400)
         self.assertIn("下使能逾時，未收到控制器回覆", handler._payload.get("message", ""))
         self.assertTrue(handler._payload.get("connected"))
@@ -190,9 +178,8 @@ class DisableRobotGuardTests(unittest.TestCase):
 
     def test_disable_oserror_keeps_main_link(self):
         self.ephemeral = ScriptedSocket(recv_error=OSError("reset"))
-        with mock.patch.object(db, "_query_cabinet_info", return_value=self._good_cab()):
-            with self._patch_ephemeral_socket():
-                handler = self._disable()
+        with self._patch_ephemeral_socket():
+            handler = self._disable()
         self.assertEqual(handler._code, 500)
         self.assertIn("下使能通訊失敗（主連線仍保留）", handler._payload.get("message", ""))
         self.assertTrue(handler._payload.get("connected"))
@@ -204,9 +191,8 @@ class DisableRobotGuardTests(unittest.TestCase):
             {"cmdName": "disable_robot", "errorCode": "5", "errorMsg": "busy"}
         ).encode("utf-8")
         self.ephemeral.replies = [reply]
-        with mock.patch.object(db, "_query_cabinet_info", return_value=self._good_cab()):
-            with self._patch_ephemeral_socket():
-                handler = self._disable()
+        with self._patch_ephemeral_socket():
+            handler = self._disable()
         self.assertEqual(handler._code, 400)
         self.assertEqual(handler._payload.get("errorCode"), "5")
         self.assertTrue(handler._payload.get("fault"))
@@ -217,9 +203,8 @@ class DisableRobotGuardTests(unittest.TestCase):
     def test_disable_json_decode_error_keeps_main_link(self):
         # Balanced braces so take_json extracts a frame; json.loads then fails.
         self.ephemeral.replies = [b"{@@@}"]
-        with mock.patch.object(db, "_query_cabinet_info", return_value=self._good_cab()):
-            with self._patch_ephemeral_socket():
-                handler = self._disable()
+        with self._patch_ephemeral_socket():
+            handler = self._disable()
         self.assertEqual(handler._code, 400)
         self.assertIn("回覆解析失敗", handler._payload.get("message", ""))
         self.assertTrue(handler._payload.get("connected"))
@@ -229,11 +214,39 @@ class DisableRobotGuardTests(unittest.TestCase):
 
     def test_not_enabled_no_send(self):
         self.robot.enabled = 0
-        with mock.patch.object(db, "_query_cabinet_info", return_value=self._good_cab()):
-            handler = self._disable()
+        handler = self._disable()
         self.assertEqual(handler._code, 400)
         self.assertEqual(self.ephemeral.sent, [])
         self.assertIn("未使能", handler._payload.get("message", ""))
+
+    def test_disable_skips_cab_error_and_estop_gate(self):
+        """下使能不再查柜錯／急停閘門；有主連線且已使能即送指令。"""
+        self.robot.estop = 1
+        self.robot.apply_cab_error_item({
+            "errorSource": "command",
+            "errorCode": "3",
+            "errorMsg": "fault",
+        })
+        reply = json.dumps(
+            {"cmdName": "disable_robot", "errorCode": "0", "errorMsg": ""}
+        ).encode("utf-8")
+        self.ephemeral.replies = [reply]
+        with mock.patch.object(db, "_query_cabinet_info") as query_cab:
+            with self._patch_ephemeral_socket():
+                handler = self._disable()
+        query_cab.assert_not_called()
+        self.assertEqual(handler._code, 200)
+        self.assertTrue(handler._payload.get("enabled") in (0, False, "0"))
+        self.assertEqual(_cmds(self.ephemeral.sent), ["disable_robot"])
+
+    def test_not_connected_no_send(self):
+        self.robot.command = None
+        self.robot.ip = ""
+        handler = self._disable()
+        self.assertEqual(handler._code, 400)
+        self.assertEqual(self.ephemeral.sent, [])
+        self.assertIn("未連接", handler._payload.get("message", ""))
+        self.assertTrue(handler._payload.get("fault"))
 
 
 if __name__ == "__main__":

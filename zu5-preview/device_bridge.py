@@ -1368,11 +1368,18 @@ class RobotLink:
             return self.snapshot(), 200
 
     def disable_robot(self):
-        """下使能：獨立短連線送 disable_robot；不改 powered、不關主連線。"""
-        ok, snap, code = self._enable_safety_gate("下使能")
-        if not ok:
-            return snap, code
+        """下使能：獨立短連線送 disable_robot；不改 powered、不關主連線。
+
+        不走 power/enable 安全閘門（到達取消使能時前序已通過；柜錯／急停由控制器拒指令）。
+        僅確認主連線仍在，以及本地未使能時短路不送 TCP。
+        """
         with self.lock:
+            if self.command is None:
+                self.message = "未連接"
+                self.fault = True
+                self.error_code = ""
+                self.error_msg = ""
+                return self.snapshot(), 400
             if not _robot_enabled_is_on(self.enabled):
                 self.message = "未使能"
                 self.fault = False
@@ -1409,6 +1416,8 @@ class RobotLink:
             if self.command is None or self.ip != ip:
                 self.message = "未連接"
                 self.fault = True
+                self.error_code = ""
+                self.error_msg = ""
                 return self.snapshot(), 400
             if not reply or str(reply.get("errorCode", "1")) != "0":
                 fail_code = str(reply.get("errorCode", "")) if reply else ""
