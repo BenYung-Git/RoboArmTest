@@ -361,13 +361,13 @@ function testJointPanelPhaseALock() {
   assert.strictEqual(logic.jointPanelLocked({ linked: false, enabled: 0, fault: false }), false);
   // 未使能鎖定
   assert.strictEqual(logic.jointPanelLocked({ linked: true, enabled: 0, fault: false }), true);
-  // 使能解鎖
+  // 使能解鎖（J5／J6 點動由軸白名單限制，不靠此鎖）
   assert.strictEqual(logic.jointPanelLocked({ linked: true, enabled: 1, fault: false }), false);
   // 斷能重鎖
   assert.strictEqual(logic.jointPanelLocked({ linked: true, enabled: 0, fault: false }), true);
   // fault 重鎖（即使已使能）
   assert.strictEqual(logic.jointPanelLocked({ linked: true, enabled: 1, fault: true }), true);
-  // 階段 A：已連真機亦不允許送運動指令
+  // 遺留旗標仍固定 false；實際 jog 不經此函式
   assert.strictEqual(logic.phaseAAllowDeviceMotion(), false);
   assert.strictEqual(logic.JOINT_PANEL_NOTE_PHASE_A, "點動尚未開放（階段 A）");
   assert.strictEqual(logic.JOINT_PANEL_PHASE_A_NOTE, "點動尚未開放（階段 A）");
@@ -376,7 +376,8 @@ function testJointPanelPhaseALock() {
 function testJointPanelNoteCopy() {
   assert.strictEqual(logic.jointPanelNote({ linked: false, enabled: 0, fault: false }), "");
   assert.strictEqual(logic.jointPanelNote({ linked: true, enabled: 0, fault: false }), "請先使能");
-  assert.strictEqual(logic.jointPanelNote({ linked: true, enabled: 1, fault: false }), "點動尚未開放（階段 A）");
+  // 已使能：可點動（J5／J6），不再顯示階段 A
+  assert.strictEqual(logic.jointPanelNote({ linked: true, enabled: 1, fault: false }), "");
   assert.strictEqual(logic.jointPanelNote({ linked: true, enabled: 1, fault: true }), "故障中，點動已鎖定");
   assert.strictEqual(logic.jointPanelNote({ linked: true, enabled: 0, fault: true }), "故障中，點動已鎖定");
   assert.strictEqual(logic.JOINT_PANEL_NOTE_ENABLE_FIRST, "請先使能");
@@ -401,12 +402,14 @@ function testJointPanelDemoAlwaysUnlocked() {
   assert.strictEqual(logic.phaseAAllowDeviceMotion(), false);
 }
 
-function testPhaseANoJogInIndexHold() {
+function testIndexHoldAllowsLiveJogJoints() {
   var src = require("fs").readFileSync(require("path").join(__dirname, "index.html"), "utf8");
-  // deviceHold 不得再 POST /api/jog（階段 A）
-  assert.ok(src.indexOf("階段 A：永不送 /api/jog") >= 0 || src.indexOf("階段 A：已連真機") >= 0);
-  assert.ok(src.indexOf('devicePost("/api/jog"') < 0, "index must not call /api/jog in phase A");
-  assert.ok(src.indexOf('devicePost("/api/stop"') < 0, "index must not call /api/stop in phase A");
+  // 真機：deviceHold／deviceRelease 僅 J1／J4／J5／J6 打 /api/jog、/api/stop
+  assert.ok(src.indexOf('devicePost("/api/jog"') >= 0, "index must POST /api/jog for live jog joints");
+  assert.ok(src.indexOf('devicePost("/api/stop"') >= 0, "index must POST /api/stop for live jog joints");
+  assert.ok(src.indexOf("function liveJogJointAllowed(index)") >= 0, "live jog whitelist helper required");
+  assert.ok(src.indexOf("index === 0 || index === 3 || index === 4 || index === 5") >= 0, "live jog allows J1/J4/J5/J6");
+  assert.ok(src.indexOf("if (!liveJogJointAllowed(joint)) return;") >= 0, "deviceHold/Release must use live jog whitelist");
 }
 
 function run() {
@@ -429,7 +432,7 @@ function run() {
   testJointPanelPhaseALock();
   testJointPanelNoteCopy();
   testJointPanelDemoAlwaysUnlocked();
-  testPhaseANoJogInIndexHold();
+  testIndexHoldAllowsLiveJogJoints();
   testNoControlCommandsInModule();
   console.log("ok");
 }

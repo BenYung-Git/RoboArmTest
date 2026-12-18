@@ -141,8 +141,8 @@
     return prev;
   }
 
-  // 階段 A：J1–J6 面板鎖定。
-  // demoSelected（外觀預覽選 Zu 5 Demo）→ 永遠不鎖；否則已連 → 須已使能且非 fault。
+  // 面板鎖定：demoSelected → 不鎖；已連真機 → 須已使能且非 fault。
+  // 真機可動軸限制在前端 deviceHold／bridge 白名單（僅 J5／J6），不在此函式。
   function jointPanelLocked(opts) {
     var o = opts || {};
     if (o.demoSelected) return false;
@@ -152,25 +152,28 @@
     return false;
   }
 
-  // 階段 A：已連真機時不送運動 API（含外觀解鎖後）。Demo 本機操作亦不送。
+  // 遺留 API：歷史「階段 A 一律不送運動」旗標。index.html 的 deviceHold 未呼叫此函式；
+  // 實際是否送運動由 J5／J6 白名單決定。保留 export 供相容，固定回 false。
   function phaseAAllowDeviceMotion() {
     return false;
   }
 
   var JOINT_PANEL_NOTE_ENABLE_FIRST = "請先使能";
+  // 遺留文案常數（jointPanelNote 已不再回傳）；保留 export 相容。
   var JOINT_PANEL_NOTE_PHASE_A = "點動尚未開放（階段 A）";
   var JOINT_PANEL_NOTE_FAULT = "故障中，點動已鎖定";
   // 相容舊常數名
   var JOINT_PANEL_PHASE_A_NOTE = JOINT_PANEL_NOTE_PHASE_A;
 
-  // 回傳提示文案；Demo 或未連線回傳 ""（呼叫端應隱藏）。
+  // 回傳提示文案；Demo／未連線／已使能可點動 → ""（呼叫端隱藏）。
   function jointPanelNote(opts) {
     var o = opts || {};
     if (o.demoSelected) return "";
     if (!o.linked) return "";
     if (o.fault) return JOINT_PANEL_NOTE_FAULT;
     if (!isOnFlag(o.enabled)) return JOINT_PANEL_NOTE_ENABLE_FIRST;
-    return JOINT_PANEL_NOTE_PHASE_A;
+    // 已使能：J5／J6 可點動，不再顯示「階段 A 尚未開放」。
+    return "";
   }
 
 

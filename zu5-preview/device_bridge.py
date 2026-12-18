@@ -18,14 +18,23 @@ PORT = 8766
 COMMAND_PORT = 10001
 STATUS_PORT = 10000
 JOG_SPEED = 10
-# J5/J6 only; match index.html JOINTS[4]/[5] lower/upper in degrees (rad ±6.28).
-JOG_ALLOWED_JOINTS = (4, 5)
+# First unlock of J1/J4: lowest jog speed. J5/J6 keep JOG_SPEED.
+JOG_SPEED_MIN = 1
+# Live jog: J1/J4/J5/J6. J2/J3 stay locked on the backend.
+JOG_ALLOWED_JOINTS = (0, 3, 4, 5)
+JOG_LOCKED_JOINTS = (1, 2)
+# Match index.html JOINTS lower/upper, converted to degrees.
+J1_MIN_DEG = -359.8
+J1_MAX_DEG = 359.8
+J4_MIN_DEG = -84.8
+J4_MAX_DEG = 264.7
 J5_MIN_DEG = -359.8
 J5_MAX_DEG = 359.8
 J6_MIN_DEG = -359.8
 J6_MAX_DEG = 359.8
 JOG_MAX_HOLD_SEC = 20
 JOG_HEARTBEAT_TIMEOUT_SEC = 2.0
+JOG_HOLD_GRACE_SEC = 2.0
 JOG_LIMIT_EPS_DEG = 0.05
 # TCP 10001 JSON power_on (1.5.13 doc basis: 未確認). Success when errorCode == "0".
 POWER_ON_CMD = {"cmdName": "power_on"}
@@ -43,6 +52,30 @@ POWER_ON_RECV_TIMEOUT_SEC = 30.0
 POWER_OFF_RECV_TIMEOUT_SEC = 10.0
 ENABLE_ROBOT_RECV_TIMEOUT_SEC = 15.0
 DISABLE_ROBOT_RECV_TIMEOUT_SEC = 10.0
+GET_VERSION_CMD = {"cmdName": "get_version"}
+
+
+def _log_10001(event, source, ip="", detail=""):
+    stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+    extra = (" " + str(detail)) if detail else ""
+    ip_text = (" ip=" + str(ip)) if ip else ""
+    print("%s [10001] %s source=%s%s%s" % (stamp, event, source, ip_text, extra), flush=True)
+
+
+def _normalize_jog_hold_sec(value):
+    if value is None or value == "":
+        return float(JOG_MAX_HOLD_SEC)
+    try:
+        n = float(value)
+    except (TypeError, ValueError):
+        return float(JOG_MAX_HOLD_SEC)
+    if n != n or n == float("inf") or n == float("-inf"):
+        return float(JOG_MAX_HOLD_SEC)
+    if n < 1:
+        return 1.0
+    if n > 60:
+        return 60.0
+    return n
 
 
 def _error_msg_nonempty(error_msg):
@@ -371,6 +404,8 @@ def _port_open(ip, port=COMMAND_PORT, timeout=0.25):
     sock.settimeout(timeout)
     try:
         sock.connect((ip, port))
+        if port == COMMAND_PORT:
+            _log_10001("open", "_port_open", ip)
         return True
     except OSError:
         return False
@@ -410,56 +445,7 @@ def _cabinet_item(ip, **overrides):
     return info
 
 
-def _query_cabinet_info(ip, timeout=1.2):
-    sock = socket.socket()
-    sock.settimeout(timeout)
-    reply = None
-    try:
-        sock.connect((ip, COMMAND_PORT))
-        payload = json.dumps({"cmdName": "get_version"}, separators=(",", ":")).encode("utf-8")
-        sock.sendall(payload)
-        buffer = b""
-        while True:
-            raw, buffer = take_json(buffer)
-            if raw is not None:
-                raw_text = raw.decode("utf-8")
-                print("get_version raw %s %s" % (ip, raw_text), flush=True)
-                reply = json.loads(raw_text)
-                break
-            chunk = sock.recv(65536)
-            if not chunk:
-                break
-            buffer += chunk
-    except OSError as error:
-        detail = str(error).strip() or "連線失敗"
-        return _cabinet_item(
-            ip,
-            errorSource="local",
-            errorCode="",
-            errorMsg=detail,
-            selectable=False,
-        )
-    except json.JSONDecodeError:
-        return _cabinet_item(
-            ip,
-            errorSource="local",
-            errorCode="",
-            errorMsg="連線失敗",
-            selectable=False,
-        )
-    finally:
-        try:
-            sock.close()
-        except OSError:
-            pass
-    if reply is None:
-        return _cabinet_item(
-            ip,
-            errorSource="local",
-            errorCode="",
-            errorMsg="連線失敗",
-            selectable=False,
-        )
+def _cabinet_info_from_version_reply(ip, reply):
     info = _cabinet_item(ip, version_raw=json.dumps(reply, ensure_ascii=False, separators=(",", ":")))
     # Keep controller originals even when errorCode is "0" (do not blank the three fields).
     # Preserve list errorMsg when present; docs show strings, array shape is unconfirmed.
@@ -480,6 +466,62 @@ def _query_cabinet_info(ip, timeout=1.2):
         info["robot_name"] = _first_text(reply, "robot_name", "robotName", "name")
         info["version"] = _first_text(reply, "version", "controller_version", "controllerVersion")
     return info
+
+
+def _local_cabinet_fail(ip, detail):
+    return _cabinet_item(
+        ip,
+        errorSource="local",
+        errorCode="",
+        errorMsg=detail,
+        selectable=False,
+    )
+
+
+def _query_cabinet_info(ip, timeout=1.2):
+    sock = socket.socket()
+    sock.settimeout(timeout)
+    reply = None
+    try:
+        sock.connect((ip, COMMAND_PORT))
+        _log_10001("open", "_query_cabinet_info", ip)
+        payload = json.dumps(GET_VERSION_CMD, separators=(",", ":")).encode("utf-8")
+        sock.sendall(payload)
+        buffer = b""
+        while True:
+            raw, buffer = take_json(buffer)
+            if raw is not None:
+                raw_text = raw.decode("utf-8")
+                print("get_version raw %s %s" % (ip, raw_text), flush=True)
+                reply = json.loads(raw_text)
+                break
+            chunk = sock.recv(65536)
+            if not chunk:
+                break
+            buffer += chunk
+    except OSError as error:
+        detail = str(error).strip() or "連線失敗"
+        _log_10001("oserror", "_query_cabinet_info", ip, detail)
+        return _local_cabinet_fail(ip, detail)
+    except json.JSONDecodeError:
+        return _local_cabinet_fail(ip, "連線失敗")
+    finally:
+        try:
+            sock.close()
+        except OSError:
+            pass
+    if reply is None:
+        return _local_cabinet_fail(ip, "連線失敗")
+    return _cabinet_info_from_version_reply(ip, reply)
+
+
+def _linked_robot_ip():
+    try:
+        if ROBOT.command is not None and ROBOT.ip:
+            return str(ROBOT.ip)
+    except NameError:
+        return ""
+    return ""
 
 
 def cabinets_nearby():
@@ -512,8 +554,13 @@ def cabinets_nearby():
             candidates.append(ip)
     open_ips = []
     open_lock = threading.Lock()
+    linked_ip = _linked_robot_ip()
 
     def probe_open(ip):
+        if linked_ip and ip == linked_ip:
+            with open_lock:
+                open_ips.append(ip)
+            return
         if not _port_open(ip):
             return
         with open_lock:
@@ -530,7 +577,18 @@ def cabinets_nearby():
     lock = threading.Lock()
 
     def check(ip):
-        info = _query_cabinet_info(ip)
+        if linked_ip and ip == linked_ip:
+            try:
+                info = ROBOT.query_linked_cabinet_info("cabinets_nearby")
+            except OSError as error:
+                _log_10001("oserror", "cabinets_nearby", ip, error)
+                with ROBOT.lock:
+                    ROBOT.close_all("連線已中斷", True)
+                info = _local_cabinet_fail(ip, "連線已中斷")
+            except json.JSONDecodeError:
+                info = _local_cabinet_fail(ip, "連線失敗")
+        else:
+            info = _query_cabinet_info(ip)
         if not info:
             return
         try:
@@ -586,6 +644,7 @@ def take_json(buffer):
 class RobotLink:
     def __init__(self):
         self.lock = threading.RLock()
+        self.command_io_lock = threading.Lock()
         self.command = None
         self.status = None
         self.ip = ""
@@ -608,16 +667,26 @@ class RobotLink:
         self._jog_direction = None
         self._jog_started_at = None
         self._jog_last_heartbeat = None
+        self._jog_hold_sec = None
         self._jog_watch_stop = threading.Event()
         self._jog_watch_thread = threading.Thread(target=self._jog_watch_loop, daemon=True)
         self._jog_watch_thread.start()
 
     def _joint_limits_deg(self, joint):
+        if joint == 0:
+            return J1_MIN_DEG, J1_MAX_DEG
+        if joint == 3:
+            return J4_MIN_DEG, J4_MAX_DEG
         if joint == 4:
             return J5_MIN_DEG, J5_MAX_DEG
         if joint == 5:
             return J6_MIN_DEG, J6_MAX_DEG
         return None
+
+    def _jog_speed_for(self, joint):
+        if joint in (0, 3):
+            return JOG_SPEED_MIN
+        return JOG_SPEED
 
     def _jog_watch_loop(self):
         while not self._jog_watch_stop.wait(0.2):
@@ -632,10 +701,14 @@ class RobotLink:
             beat = self._jog_last_heartbeat
             joint = self._jog_joint
             direction = self._jog_direction
-            if started is not None and (now - started) >= JOG_MAX_HOLD_SEC:
+            hold_sec = self._jog_hold_sec
+            if hold_sec is None:
+                hold_sec = JOG_MAX_HOLD_SEC
+            hold_limit = float(hold_sec) + JOG_HOLD_GRACE_SEC
+            if started is not None and (now - started) >= hold_limit:
                 self._stop_active_jog_locked("點動最長按住時間到")
                 return
-            if beat is not None and (now - beat) >= JOG_HEARTBEAT_TIMEOUT_SEC:
+            if beat is not None and (now - beat) >= hold_limit:
                 self._stop_active_jog_locked("點動心跳逾時")
                 return
             if direction is not None and self._jog_blocked_by_limit_locked(joint, direction):
@@ -650,6 +723,7 @@ class RobotLink:
         self._jog_direction = None
         self._jog_started_at = None
         self._jog_last_heartbeat = None
+        self._jog_hold_sec = None
 
     def _stop_active_jog_locked(self, message=None):
         joint = self._jog_joint
@@ -681,7 +755,7 @@ class RobotLink:
             return True
         return False
 
-    def api_jog(self, joint, direction):
+    def api_jog(self, joint, direction, hold_sec=None):
         try:
             joint = int(joint)
             direction = int(direction)
@@ -690,9 +764,14 @@ class RobotLink:
             state["message"] = "搖控參數不正確"
             state["fault"] = True
             return state, 400
+        if joint in JOG_LOCKED_JOINTS:
+            state = self.snapshot()
+            state["message"] = "J2/J3 已鎖定"
+            state["fault"] = True
+            return state, 403
         if joint not in JOG_ALLOWED_JOINTS or direction not in (-1, 1):
             state = self.snapshot()
-            state["message"] = "只允許 J5／J6 點動"
+            state["message"] = "只允許 J1／J4／J5／J6 點動"
             state["fault"] = True
             return state, 403
         with self.lock:
@@ -714,6 +793,7 @@ class RobotLink:
             self._jog_joint = joint
             self._jog_direction = direction
             self._jog_last_heartbeat = now
+            self._jog_hold_sec = _normalize_jog_hold_sec(hold_sec)
         return self.jog(joint, direction), 200
 
     def api_stop(self, joint=None):
@@ -762,13 +842,34 @@ class RobotLink:
         self.cab_error_msg = ""
         self.cab_error_acknowledged = False
 
-    def refresh_cab_error_snapshot(self):
-        """Read-only get_version on a side socket; updates ROBOT error snapshot."""
+    def query_linked_cabinet_info(self, source):
+        """get_version on the long-lived command socket."""
         with self.lock:
             ip = self.ip
-        if not ip:
+            linked = self.command is not None and bool(ip)
+        if not linked:
+            raise OSError("未連接")
+        reply = self._send_command(dict(GET_VERSION_CMD), source=source)
+        if not isinstance(reply, dict):
+            return _local_cabinet_fail(ip, "連線失敗")
+        print("get_version raw %s %s" % (ip, json.dumps(reply, ensure_ascii=False, separators=(",", ":"))), flush=True)
+        return _cabinet_info_from_version_reply(ip, reply)
+
+    def refresh_cab_error_snapshot(self):
+        """Read-only get_version on self.command; updates ROBOT error snapshot."""
+        with self.lock:
+            ip = self.ip
+            linked = self.command is not None
+        if not ip or not linked:
             return None
-        info = _query_cabinet_info(ip)
+        try:
+            info = self.query_linked_cabinet_info("refresh_cab_error_snapshot")
+        except json.JSONDecodeError:
+            info = _local_cabinet_fail(ip, "連線失敗")
+        except OSError:
+            with self.lock:
+                self.close_all("連線已中斷", True)
+            return _local_cabinet_fail(ip, "連線已中斷")
         with self.lock:
             if self.ip == ip:
                 self.apply_cab_error_item(info)
@@ -806,19 +907,24 @@ class RobotLink:
     def close_all(self, message, fault):
         joint = self._jog_joint
         self._clear_jog_state_locked()
-        if joint is not None and self.command is not None:
+        command = self.command
+        self.command = None
+        if joint is not None and command is not None:
             try:
-                self.stop(joint)
+                payload = json.dumps(
+                    {"cmdName": "jog", "jog_mode": 0, "coord_map": 1, "jnum": joint},
+                    separators=(",", ":"),
+                ).encode("utf-8")
+                command.sendall(payload)
             except OSError:
                 pass
         self.stop_status.set()
-        for sock in (self.command, self.status):
+        for sock in (command, self.status):
             if sock is not None:
                 try:
                     sock.close()
                 except OSError:
                     pass
-        self.command = None
         self.status = None
         self.command_needs_drain = False
         self.ip = ""
@@ -852,15 +958,20 @@ class RobotLink:
             command.settimeout(COMMAND_SOCK_TIMEOUT_SEC)
             try:
                 command.connect((ip, COMMAND_PORT))
+                _log_10001("open", "connect", ip)
                 self.command = command
                 self.command_needs_drain = False
                 self.ip = ip
-                reply = self.transact({"cmdName": "get_joint_pos"})
+                reply = self._send_command({"cmdName": "get_joint_pos"}, source="connect")
             except OSError as error:
-                try:
-                    command.close()
-                except OSError:
-                    pass
+                _log_10001("oserror", "connect", ip, error)
+                for sock in (self.command, command):
+                    if sock is None:
+                        continue
+                    try:
+                        sock.close()
+                    except OSError:
+                        pass
                 self.command = None
                 self.ip = ""
                 self.message = "連不上控制器 " + ip
@@ -889,7 +1000,15 @@ class RobotLink:
             self.error_msg = ""
             self.cab_error_acknowledged = False
             self.open_status(ip)
-        info = _query_cabinet_info(ip)
+        try:
+            info = self.query_linked_cabinet_info("connect")
+        except json.JSONDecodeError:
+            info = _local_cabinet_fail(ip, "連線失敗")
+        except OSError:
+            with self.lock:
+                if self.ip == ip:
+                    self.close_all("連線已中斷", True)
+            return self.snapshot()
         with self.lock:
             if self.command is not None and self.ip == ip:
                 self.apply_cab_error_item(info)
@@ -1036,31 +1155,69 @@ class RobotLink:
             except OSError:
                 pass
 
+    def _reconnect_command_locked(self, source):
+        ip = self.ip
+        old = self.command
+        self.command = None
+        self.command_needs_drain = False
+        if old is not None:
+            try:
+                old.close()
+            except OSError:
+                pass
+        if not ip:
+            return False
+        sock = socket.socket()
+        sock.settimeout(COMMAND_SOCK_TIMEOUT_SEC)
+        try:
+            sock.connect((ip, COMMAND_PORT))
+        except OSError as error:
+            _log_10001("oserror", source, ip, "reconnect " + str(error))
+            try:
+                sock.close()
+            except OSError:
+                pass
+            return False
+        _log_10001("reconnect", source, ip)
+        self.command = sock
+        return True
+
+    def _send_command(self, command, recv_timeout=None, source="send"):
+        """Serialize all linked 10001 send/recv. Retry once after OSError/timeout."""
+        with self.command_io_lock:
+            try:
+                return self.transact(command, recv_timeout=recv_timeout)
+            except OSError as error:
+                _log_10001("oserror", source, self.ip, error)
+                if not self._reconnect_command_locked(source):
+                    raise
+                try:
+                    return self.transact(command, recv_timeout=recv_timeout)
+                except OSError as retry_error:
+                    _log_10001("oserror", source, self.ip, "retry " + str(retry_error))
+                    raise
+
     def send(self, command):
         with self.lock:
             if self.command is None:
                 self.message = "未連接"
                 self.fault = True
                 return self.snapshot()
-            try:
-                reply = self.transact(command)
-            except socket.timeout:
-                self.command_needs_drain = True
-                self.message = "指令逾時，未收到控制器回覆"
-                self.fault = True
-                self.error_code = ""
-                self.error_msg = ""
-                return self.snapshot()
-            except json.JSONDecodeError:
+        try:
+            reply = self._send_command(command, source="send")
+        except json.JSONDecodeError:
+            with self.lock:
                 self.command_needs_drain = True
                 self.message = "回覆解析失敗"
                 self.fault = True
                 self.error_code = ""
                 self.error_msg = ""
                 return self.snapshot()
-            except OSError:
+        except OSError:
+            with self.lock:
                 self.close_all("連線已中斷", True)
                 return self.snapshot()
+        with self.lock:
             if not reply or str(reply.get("errorCode", "1")) != "0":
                 detail = ""
                 if reply:
@@ -1083,7 +1240,7 @@ class RobotLink:
             "jog_mode": 1,
             "coord_map": 1,
             "jnum": joint,
-            "jogvel": direction * JOG_SPEED,
+            "jogvel": direction * self._jog_speed_for(joint),
         })
 
     def stop(self, joint):
@@ -1122,7 +1279,14 @@ class RobotLink:
                 self.fault = True
                 return False, self.snapshot(), 400
             ip = self.ip
-        info = _query_cabinet_info(ip)
+        try:
+            info = self.query_linked_cabinet_info("_power_safety_gate")
+        except json.JSONDecodeError:
+            info = _local_cabinet_fail(ip, "連線失敗")
+        except OSError:
+            with self.lock:
+                self.close_all("連線已中斷", True)
+                return False, self.snapshot(), 400
         with self.lock:
             if self.command is None or self.ip != ip:
                 self.message = "未連接"
@@ -1140,43 +1304,22 @@ class RobotLink:
                 return False, self.snapshot(), 400
             return True, None, 200
 
-    def _transact_ephemeral(self, ip, command, recv_timeout):
-        """Fresh TCP session for power cmds (same as successful one-shot probe).
-
-        Does not touch self.command — keeps the UI cabinet link alive.
-        """
-        payload = json.dumps(command, separators=(",", ":")).encode("utf-8")
-        sock = socket.socket()
-        sock.settimeout(COMMAND_SOCK_TIMEOUT_SEC)
+    def _linked_command_or_disconnect(self, command, recv_timeout, source):
         try:
-            sock.connect((ip, COMMAND_PORT))
-            sock.settimeout(float(recv_timeout))
-            try:
-                sock.sendall(payload)
-                buffer = b""
-                while True:
-                    raw, buffer = take_json(buffer)
-                    if raw is not None:
-                        try:
-                            return json.loads(raw.decode("utf-8"))
-                        except json.JSONDecodeError:
-                            raise
-                    chunk = sock.recv(65536)
-                    if not chunk:
-                        raise OSError("控制器已關閉連線")
-                    buffer += chunk
-            except socket.timeout:
-                raise
-            finally:
-                try:
-                    sock.settimeout(COMMAND_SOCK_TIMEOUT_SEC)
-                except OSError:
-                    pass
-        finally:
-            try:
-                sock.close()
-            except OSError:
-                pass
+            return self._send_command(command, recv_timeout=recv_timeout, source=source), None
+        except json.JSONDecodeError:
+            with self.lock:
+                self.command_needs_drain = True
+                self.message = "回覆解析失敗"
+                self.fault = True
+                self.error_code = ""
+                self.error_msg = ""
+                return None, (self.snapshot(), 400)
+        except OSError as exc:
+            _log_10001("oserror", source, self.ip, "final " + str(exc))
+            with self.lock:
+                self.close_all("連線已中斷", True)
+                return None, (self.snapshot(), 400)
 
     def power_on(self):
         ok, snap, code = self._power_safety_gate("上電")
@@ -1189,34 +1332,11 @@ class RobotLink:
                 self.error_code = "0"
                 return self.snapshot(), 400
             ip = self.ip
-        # No automatic retry after timeout. Use ephemeral socket (not long-lived command).
-        try:
-            reply = self._transact_ephemeral(
-                ip, dict(POWER_ON_CMD), POWER_ON_RECV_TIMEOUT_SEC
-            )
-        except socket.timeout:
-            with self.lock:
-                self.message = "上電逾時，未收到控制器回覆"
-                self.fault = True
-                self.error_code = ""
-                self.error_msg = ""
-                return self.snapshot(), 400
-        except json.JSONDecodeError:
-            with self.lock:
-                self.message = "回覆解析失敗"
-                self.fault = True
-                self.error_code = ""
-                self.error_msg = ""
-                return self.snapshot(), 400
-        except OSError as exc:
-            # Side-socket failure must NOT tear down the main cabinet link.
-            print("power_on ephemeral OSError: %s" % exc, flush=True)
-            with self.lock:
-                self.message = "上電通訊失敗（主連線仍保留）"
-                self.fault = True
-                self.error_code = ""
-                self.error_msg = str(exc)
-                return self.snapshot(), 500
+        reply, failed = self._linked_command_or_disconnect(
+            dict(POWER_ON_CMD), POWER_ON_RECV_TIMEOUT_SEC, "power_on"
+        )
+        if failed:
+            return failed
         with self.lock:
             if self.command is None or self.ip != ip:
                 self.message = "未連接"
@@ -1253,32 +1373,11 @@ class RobotLink:
                 self.error_code = "0"
                 return self.snapshot(), 400
             ip = self.ip
-        try:
-            reply = self._transact_ephemeral(
-                ip, dict(POWER_OFF_CMD), POWER_OFF_RECV_TIMEOUT_SEC
-            )
-        except socket.timeout:
-            with self.lock:
-                self.message = "斷電逾時，未收到控制器回覆"
-                self.fault = True
-                self.error_code = ""
-                self.error_msg = ""
-                return self.snapshot(), 400
-        except json.JSONDecodeError:
-            with self.lock:
-                self.message = "回覆解析失敗"
-                self.fault = True
-                self.error_code = ""
-                self.error_msg = ""
-                return self.snapshot(), 400
-        except OSError as exc:
-            print("power_off ephemeral OSError: %s" % exc, flush=True)
-            with self.lock:
-                self.message = "斷電通訊失敗（主連線仍保留）"
-                self.fault = True
-                self.error_code = ""
-                self.error_msg = str(exc)
-                return self.snapshot(), 500
+        reply, failed = self._linked_command_or_disconnect(
+            dict(POWER_OFF_CMD), POWER_OFF_RECV_TIMEOUT_SEC, "power_off"
+        )
+        if failed:
+            return failed
         with self.lock:
             if self.command is None or self.ip != ip:
                 self.message = "未連接"
@@ -1322,32 +1421,11 @@ class RobotLink:
                 self.error_code = "0"
                 return self.snapshot(), 400
             ip = self.ip
-        try:
-            reply = self._transact_ephemeral(
-                ip, dict(ENABLE_ROBOT_CMD), ENABLE_ROBOT_RECV_TIMEOUT_SEC
-            )
-        except socket.timeout:
-            with self.lock:
-                self.message = "使能逾時，未收到控制器回覆"
-                self.fault = True
-                self.error_code = ""
-                self.error_msg = ""
-                return self.snapshot(), 400
-        except json.JSONDecodeError:
-            with self.lock:
-                self.message = "回覆解析失敗"
-                self.fault = True
-                self.error_code = ""
-                self.error_msg = ""
-                return self.snapshot(), 400
-        except OSError as exc:
-            print("enable_robot ephemeral OSError: %s" % exc, flush=True)
-            with self.lock:
-                self.message = "使能通訊失敗（主連線仍保留）"
-                self.fault = True
-                self.error_code = ""
-                self.error_msg = str(exc)
-                return self.snapshot(), 500
+        reply, failed = self._linked_command_or_disconnect(
+            dict(ENABLE_ROBOT_CMD), ENABLE_ROBOT_RECV_TIMEOUT_SEC, "enable_robot"
+        )
+        if failed:
+            return failed
         with self.lock:
             if self.command is None or self.ip != ip:
                 self.message = "未連接"
@@ -1368,7 +1446,7 @@ class RobotLink:
             return self.snapshot(), 200
 
     def disable_robot(self):
-        """下使能：獨立短連線送 disable_robot；不改 powered、不關主連線。
+        """下使能：走 self.command 送 disable_robot；不改 powered。
 
         不走 power/enable 安全閘門（到達取消使能時前序已通過；柜錯／急停由控制器拒指令）。
         僅確認主連線仍在，以及本地未使能時短路不送 TCP。
@@ -1386,32 +1464,11 @@ class RobotLink:
                 self.error_code = "0"
                 return self.snapshot(), 400
             ip = self.ip
-        try:
-            reply = self._transact_ephemeral(
-                ip, dict(DISABLE_ROBOT_CMD), DISABLE_ROBOT_RECV_TIMEOUT_SEC
-            )
-        except socket.timeout:
-            with self.lock:
-                self.message = "下使能逾時，未收到控制器回覆"
-                self.fault = True
-                self.error_code = ""
-                self.error_msg = ""
-                return self.snapshot(), 400
-        except json.JSONDecodeError:
-            with self.lock:
-                self.message = "回覆解析失敗"
-                self.fault = True
-                self.error_code = ""
-                self.error_msg = ""
-                return self.snapshot(), 400
-        except OSError as exc:
-            print("disable_robot ephemeral OSError: %s" % exc, flush=True)
-            with self.lock:
-                self.message = "下使能通訊失敗（主連線仍保留）"
-                self.fault = True
-                self.error_code = ""
-                self.error_msg = str(exc)
-                return self.snapshot(), 500
+        reply, failed = self._linked_command_or_disconnect(
+            dict(DISABLE_ROBOT_CMD), DISABLE_ROBOT_RECV_TIMEOUT_SEC, "disable_robot"
+        )
+        if failed:
+            return failed
         with self.lock:
             if self.command is None or self.ip != ip:
                 self.message = "未連接"
@@ -1543,7 +1600,7 @@ class Handler(BaseHTTPRequestHandler):
             state, code = ROBOT.disable_robot()
             self.end_json(state, code)
         elif path == "/api/jog":
-            state, code = ROBOT.api_jog(body.get("joint"), body.get("direction"))
+            state, code = ROBOT.api_jog(body.get("joint"), body.get("direction"), body.get("holdSec"))
             self.end_json(state, code)
         elif path == "/api/stop":
             state, code = ROBOT.api_stop(body.get("joint"))

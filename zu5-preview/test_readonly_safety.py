@@ -80,7 +80,7 @@ class ReadOnlySafetyTests(unittest.TestCase):
         self.assertFalse(snap["connected"])
         self.assertTrue(snap["read_only"])
 
-    def test_api_jog_returns_403_and_does_not_send(self):
+    def test_api_jog_rejects_j2_and_j3(self):
         robot = db.RobotLink()
         command = FakeSocket()
         robot.command = command
@@ -90,18 +90,19 @@ class ReadOnlySafetyTests(unittest.TestCase):
         try:
             with mock.patch.object(robot, "jog", wraps=robot.jog) as jog_mock:
                 with mock.patch.object(robot, "send", wraps=robot.send) as send_mock:
-                    handler = FakeHandler("/api/jog", b'{"joint":0,"direction":1}')
-                    handler.do_POST()
-                    self.assertEqual(handler._code, 403)
-                    self.assertEqual(handler._payload.get("message"), "只讀模式")
-                    self.assertTrue(handler._payload.get("read_only"))
-                    self.assertEqual(command.sent, [])
+                    for joint in (1, 2):
+                        body = json.dumps({"joint": joint, "direction": 1}).encode("utf-8")
+                        handler = FakeHandler("/api/jog", body)
+                        handler.do_POST()
+                        self.assertEqual(handler._code, 403, joint)
+                        self.assertEqual(handler._payload.get("message"), "J2/J3 已鎖定")
+                        self.assertEqual(command.sent, [])
                     jog_mock.assert_not_called()
                     send_mock.assert_not_called()
         finally:
             db.ROBOT = old
 
-    def test_api_stop_returns_403_and_does_not_send(self):
+    def test_api_jog_allows_j1_j4_j5_and_j6(self):
         robot = db.RobotLink()
         command = FakeSocket()
         robot.command = command
@@ -109,16 +110,31 @@ class ReadOnlySafetyTests(unittest.TestCase):
         old = db.ROBOT
         db.ROBOT = robot
         try:
-            with mock.patch.object(robot, "stop", wraps=robot.stop) as stop_mock:
-                with mock.patch.object(robot, "send", wraps=robot.send) as send_mock:
-                    handler = FakeHandler("/api/stop", b'{"joint":0}')
+            for joint in (0, 3, 4, 5):
+                with mock.patch.object(robot, "jog", return_value=robot.snapshot()) as jog_mock:
+                    body = json.dumps({"joint": joint, "direction": 1}).encode("utf-8")
+                    handler = FakeHandler("/api/jog", body)
                     handler.do_POST()
-                    self.assertEqual(handler._code, 403)
-                    self.assertEqual(handler._payload.get("message"), "只讀模式")
-                    self.assertTrue(handler._payload.get("read_only"))
-                    self.assertEqual(command.sent, [])
-                    stop_mock.assert_not_called()
-                    send_mock.assert_not_called()
+                    self.assertEqual(handler._code, 200, joint)
+                    jog_mock.assert_called_once_with(joint, 1)
+        finally:
+            db.ROBOT = old
+
+    def test_api_stop_allows_j1_j4_j5_and_j6(self):
+        robot = db.RobotLink()
+        command = FakeSocket()
+        robot.command = command
+        robot.ip = "10.5.5.100"
+        old = db.ROBOT
+        db.ROBOT = robot
+        try:
+            for joint in (0, 3, 4, 5):
+                with mock.patch.object(robot, "stop", return_value=robot.snapshot()) as stop_mock:
+                    body = json.dumps({"joint": joint}).encode("utf-8")
+                    handler = FakeHandler("/api/stop", body)
+                    handler.do_POST()
+                    self.assertEqual(handler._code, 200, joint)
+                    stop_mock.assert_called_once_with(joint)
         finally:
             db.ROBOT = old
 

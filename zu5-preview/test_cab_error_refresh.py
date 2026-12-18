@@ -5,7 +5,35 @@ import io
 import unittest
 from unittest import mock
 
+import json
+
 import device_bridge as db
+
+
+class _VersionSocket:
+    def __init__(self, info):
+        reply = {
+            "cmdName": "get_version",
+            "errorCode": info.get("errorCode"),
+            "errorMsg": info.get("errorMsg"),
+        }
+        self.replies = [json.dumps(reply).encode("utf-8")]
+        self.sent = []
+        self.timeout = None
+
+    def settimeout(self, value):
+        self.timeout = value
+
+    def sendall(self, data):
+        self.sent.append(bytes(data))
+
+    def recv(self, size):
+        if not self.replies:
+            return b""
+        return self.replies.pop(0)
+
+    def close(self):
+        return
 
 
 class FakeHandler(db.Handler):
@@ -63,9 +91,9 @@ class CabErrorRefreshTests(unittest.TestCase):
             "errorMsg": "",
             "selectable": True,
         }
-        with mock.patch.object(db, "_query_cabinet_info", return_value=info) as q:
-            handler = self._post()
-        q.assert_called_once_with("10.5.5.100")
+        command = _VersionSocket(info)
+        self.robot.command = command
+        handler = self._post()
         self.assertEqual(handler._code, 200)
         self.assertTrue(handler._payload.get("ok"))
         self.assertFalse(handler._payload.get("hasCabError"))
@@ -84,8 +112,9 @@ class CabErrorRefreshTests(unittest.TestCase):
             "errorMsg": ["急停", "保護停"],
             "selectable": True,
         }
-        with mock.patch.object(db, "_query_cabinet_info", return_value=info):
-            handler = self._post()
+        command = _VersionSocket(info)
+        self.robot.command = command
+        handler = self._post()
         self.assertEqual(handler._code, 200)
         self.assertTrue(handler._payload.get("hasCabError"))
         self.assertEqual(handler._payload.get("cabErrorCode"), "2")

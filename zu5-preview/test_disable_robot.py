@@ -136,16 +136,15 @@ class DisableRobotGuardTests(unittest.TestCase):
                 "enabled status": "False",
             }
         ).encode("utf-8")
-        self.ephemeral.replies = [reply]
-        with self._patch_ephemeral_socket():
-            handler = self._disable()
+        self.main.replies = [reply]
+        handler = self._disable()
         self.assertEqual(handler._code, 200)
         self.assertEqual(handler._payload.get("errorCode"), "0")
         self.assertTrue(handler._payload.get("enabled") in (0, False, "0"))
         # 斷能不得一併退回上電。
         self.assertTrue(handler._payload.get("powered") in (1, True, "1"))
-        self.assertEqual(_cmds(self.ephemeral.sent), ["disable_robot"])
-        _assert_no_forbidden(self.ephemeral.sent, FORBIDDEN_ON_DISABLE)
+        self.assertEqual(_cmds(self.main.sent), ["disable_robot"])
+        _assert_no_forbidden(self.main.sent, FORBIDDEN_ON_DISABLE)
         self.assertIn("enabled status=", handler._payload.get("message", ""))
         self.assertFalse(self.main.closed)
         self.assertIs(self.robot.command, self.main)
@@ -154,45 +153,42 @@ class DisableRobotGuardTests(unittest.TestCase):
         reply = json.dumps(
             {"cmdName": "disable_robot", "errorCode": "0", "errorMsg": ""}
         ).encode("utf-8")
-        self.ephemeral = ScriptedSocket(replies=[reply], recv_delay=0.05)
-        with self._patch_ephemeral_socket():
-            handler = self._disable()
+        self.main = ScriptedSocket(replies=[reply], recv_delay=0.05)
+        self.robot.command = self.main
+        handler = self._disable()
         self.assertEqual(handler._code, 200)
         self.assertEqual(handler._payload.get("errorCode"), "0")
         self.assertTrue(handler._payload.get("powered") in (1, True, "1"))
         self.assertTrue(handler._payload.get("enabled") in (0, False, "0"))
-        self.assertIn(db.DISABLE_ROBOT_RECV_TIMEOUT_SEC, self.ephemeral.timeouts)
+        self.assertIn(db.DISABLE_ROBOT_RECV_TIMEOUT_SEC, self.main.timeouts)
         self.assertFalse(self.main.closed)
 
-    def test_disable_timeout_keeps_main_link(self):
-        self.ephemeral = ScriptedSocket(recv_error=socket.timeout("timed out"))
-        with self._patch_ephemeral_socket():
+    def test_disable_timeout_retries_then_disconnects(self):
+        self.main.recv_error = socket.timeout("timed out")
+        retry = ScriptedSocket(recv_error=socket.timeout("timed out"))
+        with mock.patch.object(db.socket, "socket", return_value=retry):
             handler = self._disable()
         self.assertEqual(handler._code, 400)
-        self.assertIn("下使能逾時，未收到控制器回覆", handler._payload.get("message", ""))
-        self.assertTrue(handler._payload.get("connected"))
-        self.assertTrue(handler._payload.get("enabled") in (1, True, "1"))
-        self.assertTrue(handler._payload.get("powered") in (1, True, "1"))
-        self.assertIs(self.robot.command, self.main)
-        self.assertFalse(self.main.closed)
+        self.assertIn("連線已中斷", handler._payload.get("message", ""))
+        self.assertFalse(handler._payload.get("connected"))
+        self.assertIsNone(self.robot.command)
 
-    def test_disable_oserror_keeps_main_link(self):
-        self.ephemeral = ScriptedSocket(recv_error=OSError("reset"))
-        with self._patch_ephemeral_socket():
+    def test_disable_oserror_retries_then_disconnects(self):
+        self.main.recv_error = OSError("reset")
+        retry = ScriptedSocket(recv_error=OSError("reset"))
+        with mock.patch.object(db.socket, "socket", return_value=retry):
             handler = self._disable()
-        self.assertEqual(handler._code, 500)
-        self.assertIn("下使能通訊失敗（主連線仍保留）", handler._payload.get("message", ""))
-        self.assertTrue(handler._payload.get("connected"))
-        self.assertIs(self.robot.command, self.main)
-        self.assertFalse(self.main.closed)
+        self.assertEqual(handler._code, 400)
+        self.assertIn("連線已中斷", handler._payload.get("message", ""))
+        self.assertFalse(handler._payload.get("connected"))
+        self.assertIsNone(self.robot.command)
 
     def test_disable_error_code_nonzero(self):
         reply = json.dumps(
             {"cmdName": "disable_robot", "errorCode": "5", "errorMsg": "busy"}
         ).encode("utf-8")
-        self.ephemeral.replies = [reply]
-        with self._patch_ephemeral_socket():
-            handler = self._disable()
+        self.main.replies = [reply]
+        handler = self._disable()
         self.assertEqual(handler._code, 400)
         self.assertEqual(handler._payload.get("errorCode"), "5")
         self.assertTrue(handler._payload.get("fault"))
@@ -202,9 +198,8 @@ class DisableRobotGuardTests(unittest.TestCase):
 
     def test_disable_json_decode_error_keeps_main_link(self):
         # Balanced braces so take_json extracts a frame; json.loads then fails.
-        self.ephemeral.replies = [b"{@@@}"]
-        with self._patch_ephemeral_socket():
-            handler = self._disable()
+        self.main.replies = [b"{@@@}"]
+        handler = self._disable()
         self.assertEqual(handler._code, 400)
         self.assertIn("回覆解析失敗", handler._payload.get("message", ""))
         self.assertTrue(handler._payload.get("connected"))
@@ -216,7 +211,7 @@ class DisableRobotGuardTests(unittest.TestCase):
         self.robot.enabled = 0
         handler = self._disable()
         self.assertEqual(handler._code, 400)
-        self.assertEqual(self.ephemeral.sent, [])
+        self.assertEqual(self.main.sent, [])
         self.assertIn("未使能", handler._payload.get("message", ""))
 
     def test_disable_skips_cab_error_and_estop_gate(self):
@@ -230,21 +225,20 @@ class DisableRobotGuardTests(unittest.TestCase):
         reply = json.dumps(
             {"cmdName": "disable_robot", "errorCode": "0", "errorMsg": ""}
         ).encode("utf-8")
-        self.ephemeral.replies = [reply]
+        self.main.replies = [reply]
         with mock.patch.object(db, "_query_cabinet_info") as query_cab:
-            with self._patch_ephemeral_socket():
-                handler = self._disable()
+            handler = self._disable()
         query_cab.assert_not_called()
         self.assertEqual(handler._code, 200)
         self.assertTrue(handler._payload.get("enabled") in (0, False, "0"))
-        self.assertEqual(_cmds(self.ephemeral.sent), ["disable_robot"])
+        self.assertEqual(_cmds(self.main.sent), ["disable_robot"])
 
     def test_not_connected_no_send(self):
         self.robot.command = None
         self.robot.ip = ""
         handler = self._disable()
         self.assertEqual(handler._code, 400)
-        self.assertEqual(self.ephemeral.sent, [])
+        self.assertEqual(self.main.sent, [])
         self.assertIn("未連接", handler._payload.get("message", ""))
         self.assertTrue(handler._payload.get("fault"))
 

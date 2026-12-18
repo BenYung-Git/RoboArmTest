@@ -40,16 +40,83 @@
     return Boolean(busy);
   }
 
+  var LINK_CHECK_STEPS = ["network", "cabinet", "power", "enable"];
+
+  function isOnFlag(value) {
+    return value === 1 || value === true || String(value) === "1";
+  }
+
+  // 階段一：依序判斷每一步是否成功，以及停在哪一個 step。
+  function judgeLinkCheck(opts) {
+    var o = opts || {};
+    var networkOk = Boolean(o.networkOk);
+    var cabinetConnected = Boolean(o.cabinetConnected);
+    var cabinetError = Boolean(o.cabinetError);
+    var cabinetOk = networkOk && cabinetConnected && !cabinetError;
+    var powerOk = cabinetOk && isOnFlag(o.powered);
+    var enableOk = powerOk && isOnFlag(o.enabled);
+    var stoppedAt = "enable";
+    var stoppedOk = true;
+    if (!networkOk) {
+      stoppedAt = "network";
+      stoppedOk = false;
+    } else if (!cabinetOk) {
+      stoppedAt = "cabinet";
+      stoppedOk = false;
+    } else if (!powerOk) {
+      stoppedAt = "power";
+      stoppedOk = false;
+    } else if (!enableOk) {
+      stoppedAt = "enable";
+      stoppedOk = false;
+    }
+    return {
+      stoppedAt: stoppedAt,
+      stoppedOk: stoppedOk,
+      cabinetConnected: cabinetConnected,
+      cabinetError: networkOk && cabinetConnected && cabinetError,
+      network: {
+        ok: networkOk,
+        live: networkOk,
+        locked: Boolean(cabinetOk || powerOk || enableOk)
+      },
+      cabinet: {
+        ok: cabinetOk,
+        live: cabinetOk,
+        locked: !networkOk || powerOk || enableOk
+      },
+      power: {
+        ok: powerOk,
+        live: powerOk,
+        locked: !cabinetOk || enableOk
+      },
+      enable: {
+        ok: enableOk,
+        live: enableOk,
+        locked: !powerOk
+      }
+    };
+  }
+
+  // 階段二之後：網絡成功、電控柜已連線（含有 error）、且目前是 Default 才新增左邊 item。
+  function shouldAddArmPickItem(opts) {
+    var o = opts || {};
+    return Boolean(o.networkOk) && Boolean(o.cabinetConnected) && Boolean(o.demoSelected);
+  }
+
   var api = {
     LINK_CHECK_TITLE: LINK_CHECK_TITLE,
     LINK_CHECK_BUSY_TEXT: LINK_CHECK_BUSY_TEXT,
     LINK_CHECK_TIMEOUT_MS: LINK_CHECK_TIMEOUT_MS,
     LINK_CHECK_READONLY_PATHS: LINK_CHECK_READONLY_PATHS,
+    LINK_CHECK_STEPS: LINK_CHECK_STEPS,
     isReadOnlyCheckPath: isReadOnlyCheckPath,
     isForbiddenCheckPath: isForbiddenCheckPath,
     failureClearsIconState: failureClearsIconState,
     busyStatusVisible: busyStatusVisible,
-    buttonDisabledWhileBusy: buttonDisabledWhileBusy
+    buttonDisabledWhileBusy: buttonDisabledWhileBusy,
+    judgeLinkCheck: judgeLinkCheck,
+    shouldAddArmPickItem: shouldAddArmPickItem
   };
 
   if (typeof module !== "undefined" && module.exports) {

@@ -118,7 +118,7 @@ class PowerOnGuardTests(unittest.TestCase):
         self.robot = db.RobotLink()
         self.main = ScriptedSocket()
         self.ephemeral = ScriptedSocket()
-        self.command = self.ephemeral  # tests that inspect .sent look at power socket
+        self.command = self.main
         self.robot.command = self.main
         self.robot.ip = "10.5.5.100"
         self.robot.powered = 0
@@ -143,18 +143,13 @@ class PowerOnGuardTests(unittest.TestCase):
         handler.do_POST()
         return handler
 
-    def _good_cab(self):
-        return {
-            "errorSource": "command",
-            "errorCode": "0",
-            "errorMsg": "",
-            "ip": "10.5.5.100",
-            "selectable": True,
-        }
+    def _version_ok(self):
+        return json.dumps(
+            {"cmdName": "get_version", "errorCode": "0", "errorMsg": ""}
+        ).encode("utf-8")
 
-    def _patch_ephemeral_socket(self):
-        """Power cmds open a fresh socket; point it at the scripted ephemeral fake."""
-        return mock.patch.object(db.socket, "socket", return_value=self.ephemeral)
+    def _queue_main(self, *replies):
+        self.main.replies = [self._version_ok(), *replies]
 
     def test_no_env_gate_power_read_only_false(self):
         snap = self.robot.snapshot()
@@ -162,20 +157,19 @@ class PowerOnGuardTests(unittest.TestCase):
         reply = json.dumps(
             {"cmdName": "power_on", "errorCode": "0", "errorMsg": ""}
         ).encode("utf-8")
-        self.ephemeral.replies = [reply]
-        with mock.patch.object(db, "_query_cabinet_info", return_value=self._good_cab()):
-            with self._patch_ephemeral_socket():
-                handler = self._power("on")
+        self._queue_main(reply)
+        handler = self._power("on")
         self.assertEqual(handler._code, 200)
         self.assertEqual(handler._payload.get("errorCode"), "0")
         self.assertTrue(handler._payload.get("powered") in (1, True, "1"))
+        self.assertEqual(_cmds(self.main.sent), ["get_version", "power_on"])
         self.assertFalse(self.main.closed)
 
     def test_not_connected_allow_false_no_send(self):
         self.robot.command = None
         handler = self._power("on")
         self.assertEqual(handler._code, 400)
-        self.assertEqual(self.ephemeral.sent, [])
+        self.assertEqual(self.main.sent, [])
         self.assertIn("未連接", handler._payload.get("message", ""))
 
     def test_connected_without_ack_still_sends_when_no_cab_error(self):
@@ -184,25 +178,21 @@ class PowerOnGuardTests(unittest.TestCase):
         reply = json.dumps(
             {"cmdName": "power_on", "errorCode": "0", "errorMsg": ""}
         ).encode("utf-8")
-        self.ephemeral.replies = [reply]
-        with mock.patch.object(db, "_query_cabinet_info", return_value=self._good_cab()):
-            with self._patch_ephemeral_socket():
-                handler = self._power("on")
+        self._queue_main(reply)
+        handler = self._power("on")
         self.assertEqual(handler._code, 200)
-        self.assertEqual(_cmds(self.ephemeral.sent), ["power_on"])
+        self.assertEqual(_cmds(self.main.sent), ["get_version", "power_on"])
         self.assertNotIn("離開", handler._payload.get("message", ""))
 
     def test_connected_left_allow_true_sends_power_on(self):
         reply = json.dumps(
             {"cmdName": "power_on", "errorCode": "0", "errorMsg": ""}
         ).encode("utf-8")
-        self.ephemeral.replies = [reply]
-        with mock.patch.object(db, "_query_cabinet_info", return_value=self._good_cab()):
-            with self._patch_ephemeral_socket():
-                handler = self._power("on")
+        self._queue_main(reply)
+        handler = self._power("on")
         self.assertEqual(handler._code, 200)
-        self.assertEqual(_cmds(self.ephemeral.sent), ["power_on"])
-        _assert_no_forbidden(self.ephemeral.sent, FORBIDDEN_ON_POWER_ON)
+        self.assertEqual(_cmds(self.main.sent), ["get_version", "power_on"])
+        _assert_no_forbidden(self.main.sent, FORBIDDEN_ON_POWER_ON)
         self.assertTrue(handler._payload.get("powered") in (1, True, "1"))
         self.assertEqual(handler._payload.get("errorCode"), "0")
         self.assertFalse(self.main.closed)
@@ -211,43 +201,38 @@ class PowerOnGuardTests(unittest.TestCase):
         reply = json.dumps(
             {"cmdName": "power_on", "errorCode": "3", "errorMsg": "fail"}
         ).encode("utf-8")
-        self.ephemeral.replies = [reply]
-        with mock.patch.object(db, "_query_cabinet_info", return_value=self._good_cab()):
-            with self._patch_ephemeral_socket():
-                handler = self._power("on")
+        self._queue_main(reply)
+        handler = self._power("on")
         self.assertEqual(handler._code, 400)
-        self.assertEqual(_cmds(self.ephemeral.sent), ["power_on"])
+        self.assertEqual(_cmds(self.main.sent), ["get_version", "power_on"])
         self.assertFalse(handler._payload.get("powered") in (1, True, "1"))
         self.assertEqual(handler._payload.get("errorCode"), "3")
 
     def test_estop_allow_false_no_send(self):
         self.robot.estop = 1
-        with mock.patch.object(db, "_query_cabinet_info", return_value=self._good_cab()):
-            handler = self._power("on")
+        self.main.replies = [self._version_ok()]
+        handler = self._power("on")
         self.assertEqual(handler._code, 400)
-        self.assertEqual(self.ephemeral.sent, [])
+        self.assertEqual(_cmds(self.main.sent), ["get_version"])
         self.assertIn("急停", handler._payload.get("message", ""))
 
     def test_has_error_no_send(self):
-        bad = {
-            "errorSource": "command",
-            "errorCode": "3",
-            "errorMsg": "權限拒絕",
-            "ip": "10.5.5.100",
-            "selectable": True,
-        }
-        with mock.patch.object(db, "_query_cabinet_info", return_value=bad):
-            handler = self._power("on")
+        self.main.replies = [
+            json.dumps(
+                {"cmdName": "get_version", "errorCode": "3", "errorMsg": "權限拒絕"}
+            ).encode("utf-8")
+        ]
+        handler = self._power("on")
         self.assertEqual(handler._code, 400)
-        self.assertEqual(self.ephemeral.sent, [])
+        self.assertEqual(_cmds(self.main.sent), ["get_version"])
         self.assertIn("錯誤", handler._payload.get("message", ""))
 
     def test_already_powered_no_send(self):
         self.robot.powered = 1
-        with mock.patch.object(db, "_query_cabinet_info", return_value=self._good_cab()):
-            handler = self._power("on")
+        self.main.replies = [self._version_ok()]
+        handler = self._power("on")
         self.assertEqual(handler._code, 400)
-        self.assertEqual(self.ephemeral.sent, [])
+        self.assertEqual(_cmds(self.main.sent), ["get_version"])
         self.assertIn("已上電", handler._payload.get("message", ""))
 
     def test_power_off_success(self):
@@ -255,13 +240,11 @@ class PowerOnGuardTests(unittest.TestCase):
         reply = json.dumps(
             {"cmdName": "power_off", "errorCode": "0", "errorMsg": ""}
         ).encode("utf-8")
-        self.ephemeral.replies = [reply]
-        with mock.patch.object(db, "_query_cabinet_info", return_value=self._good_cab()):
-            with self._patch_ephemeral_socket():
-                handler = self._power("off")
+        self._queue_main(reply)
+        handler = self._power("off")
         self.assertEqual(handler._code, 200)
-        self.assertEqual(_cmds(self.ephemeral.sent), ["power_off"])
-        _assert_no_forbidden(self.ephemeral.sent, FORBIDDEN_ON_POWER_OFF)
+        self.assertEqual(_cmds(self.main.sent), ["get_version", "power_off"])
+        _assert_no_forbidden(self.main.sent, FORBIDDEN_ON_POWER_OFF)
         self.assertFalse(handler._payload.get("powered") in (1, True, "1"))
         self.assertEqual(handler._payload.get("errorCode"), "0")
 
@@ -270,30 +253,28 @@ class PowerOnGuardTests(unittest.TestCase):
         reply = json.dumps(
             {"cmdName": "power_off", "errorCode": "5", "errorMsg": "busy"}
         ).encode("utf-8")
-        self.ephemeral.replies = [reply]
-        with mock.patch.object(db, "_query_cabinet_info", return_value=self._good_cab()):
-            with self._patch_ephemeral_socket():
-                handler = self._power("off")
+        self._queue_main(reply)
+        handler = self._power("off")
         self.assertEqual(handler._code, 400)
-        self.assertEqual(_cmds(self.ephemeral.sent), ["power_off"])
+        self.assertEqual(_cmds(self.main.sent), ["get_version", "power_off"])
         self.assertTrue(handler._payload.get("powered") in (1, True, "1"))
         self.assertEqual(handler._payload.get("errorCode"), "5")
 
     def test_power_off_estop_no_send(self):
         self.robot.powered = 1
         self.robot.estop = 1
-        with mock.patch.object(db, "_query_cabinet_info", return_value=self._good_cab()):
-            handler = self._power("off")
+        self.main.replies = [self._version_ok()]
+        handler = self._power("off")
         self.assertEqual(handler._code, 400)
-        self.assertEqual(self.ephemeral.sent, [])
+        self.assertEqual(_cmds(self.main.sent), ["get_version"])
         self.assertIn("急停", handler._payload.get("message", ""))
 
     def test_power_off_not_powered_no_send(self):
         self.robot.powered = 0
-        with mock.patch.object(db, "_query_cabinet_info", return_value=self._good_cab()):
-            handler = self._power("off")
+        self.main.replies = [self._version_ok()]
+        handler = self._power("off")
         self.assertEqual(handler._code, 400)
-        self.assertEqual(self.ephemeral.sent, [])
+        self.assertEqual(_cmds(self.main.sent), ["get_version"])
         self.assertIn("未上電", handler._payload.get("message", ""))
 
     def test_ack_sets_flag_without_controller_send(self):
@@ -302,7 +283,7 @@ class PowerOnGuardTests(unittest.TestCase):
         handler.do_POST()
         self.assertEqual(handler._code, 200)
         self.assertTrue(handler._payload.get("cabErrorAcknowledged"))
-        self.assertEqual(self.ephemeral.sent, [])
+        self.assertEqual(self.main.sent, [])
 
     def test_cabinet_has_error_matches_js_rules(self):
         self.assertFalse(db.cabinet_has_error({"errorSource": "command", "errorCode": "0", "errorMsg": ""}))
@@ -348,33 +329,39 @@ class PowerOnGuardTests(unittest.TestCase):
                 "power status": "True",
             }
         ).encode("utf-8")
-        self.ephemeral = ScriptedSocket(replies=[reply], recv_delay=0.05)
-        self.command = self.ephemeral
-        with mock.patch.object(db, "_query_cabinet_info", return_value=self._good_cab()):
-            with self._patch_ephemeral_socket():
-                handler = self._power("on")
+        self.main = ScriptedSocket(replies=[self._version_ok(), reply], recv_delay=0.05)
+        self.command = self.main
+        self.robot.command = self.main
+        handler = self._power("on")
         self.assertEqual(handler._code, 200)
         self.assertTrue(handler._payload.get("connected"))
         self.assertIs(self.robot.command, self.main)
         self.assertFalse(self.main.closed)
-        self.assertIn(db.POWER_ON_RECV_TIMEOUT_SEC, self.ephemeral.timeouts)
+        self.assertIn(db.POWER_ON_RECV_TIMEOUT_SEC, self.main.timeouts)
         self.assertIn("power status=", handler._payload.get("message", ""))
         self.assertEqual(handler._payload.get("errorCode"), "0")
 
-    def test_power_on_timeout_keeps_main_link(self):
-        self.ephemeral = ScriptedSocket(recv_error=socket.timeout("timed out"))
-        self.command = self.ephemeral
-        with mock.patch.object(db, "_query_cabinet_info", return_value=self._good_cab()):
-            with self._patch_ephemeral_socket():
-                handler = self._power("on")
-        self.assertEqual(handler._code, 400)
-        self.assertIn("上電逾時", handler._payload.get("message", ""))
-        self.assertNotIn("連線已中斷", handler._payload.get("message", ""))
-        self.assertTrue(handler._payload.get("connected"))
-        self.assertIs(self.robot.command, self.main)
-        self.assertFalse(self.main.closed)
+    def test_power_on_timeout_retries_then_disconnects(self):
+        self.main.replies = [self._version_ok()]
 
-        # Main-socket drain path still works for ordinary transact leftovers.
+        def recv_then_timeout(size):
+            if self.main.timeout == 0:
+                self.main.drain_reads += 1
+                raise BlockingIOError("no data")
+            if self.main.replies:
+                return self.main.replies.pop(0)
+            raise socket.timeout("timed out")
+
+        self.main.recv = recv_then_timeout  # type: ignore[method-assign]
+        retry = ScriptedSocket(recv_error=socket.timeout("timed out"))
+        with mock.patch.object(db.socket, "socket", return_value=retry):
+            handler = self._power("on")
+        self.assertEqual(handler._code, 400)
+        self.assertIn("連線已中斷", handler._payload.get("message", ""))
+        self.assertFalse(handler._payload.get("connected"))
+        self.assertIsNone(self.robot.command)
+
+    def test_main_socket_drain_path(self):
         self.robot.command_needs_drain = True
         late = json.dumps(
             {"cmdName": "power_on", "errorCode": "0", "errorMsg": ""}
@@ -394,18 +381,22 @@ class PowerOnGuardTests(unittest.TestCase):
         self.assertGreaterEqual(self.main.drain_reads, 1)
         self.assertFalse(self.robot.command_needs_drain)
 
-    def test_power_on_oserror_keeps_main_link(self):
-        self.ephemeral = ScriptedSocket(recv_error=OSError("reset"))
-        self.command = self.ephemeral
-        with mock.patch.object(db, "_query_cabinet_info", return_value=self._good_cab()):
-            with self._patch_ephemeral_socket():
-                handler = self._power("on")
-        self.assertEqual(handler._code, 500)
-        self.assertIn("上電通訊失敗", handler._payload.get("message", ""))
-        self.assertNotIn("連線已中斷", handler._payload.get("message", ""))
-        self.assertTrue(handler._payload.get("connected"))
-        self.assertIs(self.robot.command, self.main)
-        self.assertFalse(self.main.closed)
+    def test_power_on_oserror_retries_then_disconnects(self):
+        self.main.replies = [self._version_ok()]
+
+        def recv_then_reset(size):
+            if self.main.replies:
+                return self.main.replies.pop(0)
+            raise OSError("reset")
+
+        self.main.recv = recv_then_reset  # type: ignore[method-assign]
+        retry = ScriptedSocket(recv_error=OSError("reset"))
+        with mock.patch.object(db.socket, "socket", return_value=retry):
+            handler = self._power("on")
+        self.assertEqual(handler._code, 400)
+        self.assertIn("連線已中斷", handler._payload.get("message", ""))
+        self.assertFalse(handler._payload.get("connected"))
+        self.assertIsNone(self.robot.command)
 
 
 if __name__ == "__main__":

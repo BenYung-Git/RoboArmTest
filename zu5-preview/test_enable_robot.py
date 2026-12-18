@@ -116,73 +116,71 @@ class EnableRobotGuardTests(unittest.TestCase):
         handler.do_POST()
         return handler
 
-    def _good_cab(self):
-        return {
-            "errorSource": "command",
-            "errorCode": "0",
-            "errorMsg": "",
-            "ip": "10.5.5.100",
-            "selectable": True,
-        }
-
-    def _patch_ephemeral_socket(self):
-        return mock.patch.object(db.socket, "socket", return_value=self.ephemeral)
+    def _version_ok(self):
+        return json.dumps(
+            {"cmdName": "get_version", "errorCode": "0", "errorMsg": ""}
+        ).encode("utf-8")
 
     def test_enable_success(self):
         reply = json.dumps(
             {"cmdName": "enable_robot", "errorCode": "0", "errorMsg": ""}
         ).encode("utf-8")
-        self.ephemeral.replies = [reply]
-        with mock.patch.object(db, "_query_cabinet_info", return_value=self._good_cab()):
-            with self._patch_ephemeral_socket():
-                handler = self._enable("on")
+        self.main.replies = [self._version_ok(), reply]
+        handler = self._enable("on")
         self.assertEqual(handler._code, 200)
         self.assertEqual(handler._payload.get("errorCode"), "0")
         self.assertTrue(handler._payload.get("enabled") in (1, True, "1"))
-        self.assertEqual(_cmds(self.ephemeral.sent), ["enable_robot"])
-        _assert_no_forbidden(self.ephemeral.sent, FORBIDDEN_ON_ENABLE)
+        self.assertEqual(_cmds(self.main.sent), ["get_version", "enable_robot"])
+        _assert_no_forbidden(self.main.sent, FORBIDDEN_ON_ENABLE)
         self.assertFalse(self.main.closed)
 
     def test_not_powered_no_send(self):
         self.robot.powered = 0
-        with mock.patch.object(db, "_query_cabinet_info", return_value=self._good_cab()):
-            handler = self._enable("on")
+        self.main.replies = [self._version_ok()]
+        handler = self._enable("on")
         self.assertEqual(handler._code, 400)
-        self.assertEqual(self.ephemeral.sent, [])
+        self.assertEqual(_cmds(self.main.sent), ["get_version"])
         self.assertIn("上電", handler._payload.get("message", ""))
 
     def test_already_enabled_no_send(self):
         self.robot.enabled = 1
-        with mock.patch.object(db, "_query_cabinet_info", return_value=self._good_cab()):
-            handler = self._enable("on")
+        self.main.replies = [self._version_ok()]
+        handler = self._enable("on")
         self.assertEqual(handler._code, 400)
-        self.assertEqual(self.ephemeral.sent, [])
+        self.assertEqual(_cmds(self.main.sent), ["get_version"])
         self.assertIn("已使能", handler._payload.get("message", ""))
 
     def test_estop_no_send(self):
         self.robot.estop = 1
-        with mock.patch.object(db, "_query_cabinet_info", return_value=self._good_cab()):
-            handler = self._enable("on")
+        self.main.replies = [self._version_ok()]
+        handler = self._enable("on")
         self.assertEqual(handler._code, 400)
-        self.assertEqual(self.ephemeral.sent, [])
+        self.assertEqual(_cmds(self.main.sent), ["get_version"])
 
     def test_enable_off_rejected_use_disable_api(self):
         self.robot.enabled = 1
         handler = self._enable("off")
         self.assertEqual(handler._code, 400)
-        self.assertEqual(self.ephemeral.sent, [])
+        self.assertEqual(self.main.sent, [])
         self.assertIn("/api/disable", handler._payload.get("message", ""))
 
-    def test_enable_oserror_keeps_main_link(self):
-        with mock.patch.object(db, "_query_cabinet_info", return_value=self._good_cab()):
-            with mock.patch.object(
-                db.socket, "socket", side_effect=OSError("reset")
-            ):
-                handler = self._enable("on")
-        self.assertEqual(handler._code, 500)
+    def test_enable_oserror_retries_then_disconnects(self):
+        self.main.replies = [self._version_ok()]
+
+        def recv_then_reset(size):
+            if self.main.replies:
+                return self.main.replies.pop(0)
+            raise OSError("reset")
+
+        self.main.recv = recv_then_reset  # type: ignore[method-assign]
+        retry = ScriptedSocket()
+        retry.recv = lambda size: (_ for _ in ()).throw(OSError("reset"))  # type: ignore[method-assign]
+        with mock.patch.object(db.socket, "socket", return_value=retry):
+            handler = self._enable("on")
+        self.assertEqual(handler._code, 400)
         self.assertTrue(handler._payload.get("fault"))
-        self.assertIs(self.robot.command, self.main)
-        self.assertFalse(self.main.closed)
+        self.assertIn("連線已中斷", handler._payload.get("message", ""))
+        self.assertIsNone(self.robot.command)
 
 
 if __name__ == "__main__":
