@@ -1841,6 +1841,7 @@
       setActivePose("");
       applyAngles();
       paintReadout(measurePose());
+      if (window.paintArmPickMessage) window.paintArmPickMessage();
     };
     let demoIndex = 0;
     let demoProgress = 0;
@@ -2331,6 +2332,14 @@
       if (body && body.message) return String(body.message);
       return "連線失敗";
     }
+    function armPickLinkedJointText() {
+      var source = robotAngles;
+      if (!source || source.length < 6) return "";
+      if (source.some(function (value) { return typeof value !== "number" || Number.isNaN(value); })) return "";
+      return " (" + source.slice(0, 6).map(function (value) {
+        return (Math.round(value * 10) / 10).toFixed(1);
+      }).join(", ") + ")";
+    }
     function paintArmPickMessage() {
       var box = document.getElementById("armPickMessage");
       if (!box) return;
@@ -2348,8 +2357,10 @@
       }
       var step = armPickStepMessage;
       if (!step || step === ARM_PICK_MSG_DEFAULT) step = ARM_PICK_MSG_LINKED;
+      if (step === ARM_PICK_MSG_LINKED) step += armPickLinkedJointText();
       box.textContent = step;
     }
+    window.paintArmPickMessage = paintArmPickMessage;
     function setArmPickStepMessage(text) {
       armPickStepMessage = text || ARM_PICK_MSG_LINKED;
       armPickOverlayMessage = "";
