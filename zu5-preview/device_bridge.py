@@ -815,7 +815,35 @@ class RobotLink:
                 return self.snapshot(), 200
             if joint is None:
                 return self.snapshot(), 200
-        return self.stop(joint), 200
+        state = self.stop(joint)
+        if self._stop_reply_can_read_joints(state):
+            self._read_joints_after_stop()
+            return self.snapshot(), 200
+        return state, 200
+
+    def _stop_reply_can_read_joints(self, state):
+        if not state or not state.get("connected") or state.get("fault"):
+            return False
+        code = state.get("errorCode")
+        if code not in (None, "") and str(code) != "0":
+            return False
+        return _robot_enabled_is_on(state.get("enabled"))
+
+    def _read_joints_after_stop(self):
+        """One get_joint_pos after a successful stop. No reconnect and no retry."""
+        with self.command_io_lock:
+            if self.command is None:
+                return
+            try:
+                reply = self.transact({"cmdName": "get_joint_pos"})
+            except (OSError, json.JSONDecodeError, TypeError, ValueError):
+                return
+        if not reply or str(reply.get("errorCode", "1")) != "0":
+            return
+        joints = reply.get("joint_pos") or reply.get("position")
+        if isinstance(joints, list) and len(joints) >= 6:
+            with self.lock:
+                self.joints = [float(value) for value in joints[:6]]
 
     def _cab_error_item(self):
         return {

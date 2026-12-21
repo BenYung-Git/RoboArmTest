@@ -77,6 +77,50 @@ class CommandLinkTests(unittest.TestCase):
             self.main.replies = [_reply("jog")]
             self.robot.api_stop(joint)
 
+    def test_enabled_stop_reads_joints_once_without_reconnect(self):
+        self.robot.enabled = 1
+        self.robot.joints = [0, 0, 0, 0, 0, 0]
+        self.main.replies = [
+            _reply("jog"),
+            _reply("get_joint_pos", joint_pos=[-65.6, 87.7, 1.5, 190.6, -85.8, 268.0]),
+        ]
+        state, code = self.robot.api_stop(4)
+        self.assertEqual(code, 200)
+        self.assertFalse(state.get("fault"))
+        self.assertEqual(_cmds(self.main.sent), ["jog", "get_joint_pos"])
+        self.assertEqual(state.get("joints"), [-65.6, 87.7, 1.5, 190.6, -85.8, 268.0])
+
+    def test_stop_without_enable_does_not_read_joints(self):
+        self.robot.enabled = 0
+        self.robot.joints = [1, 2, 3, 4, 5, 6]
+        self.main.replies = [_reply("jog")]
+        state, code = self.robot.api_stop(4)
+        self.assertEqual(code, 200)
+        self.assertEqual(_cmds(self.main.sent), ["jog"])
+        self.assertEqual(state.get("joints"), [1, 2, 3, 4, 5, 6])
+
+    def test_failed_stop_does_not_read_joints(self):
+        self.robot.enabled = 1
+        self.robot.joints = [1, 2, 3, 4, 5, 6]
+        self.main.replies = [_reply("jog", errorCode="1", errorMsg="stop failed")]
+        state, code = self.robot.api_stop(4)
+        self.assertEqual(code, 200)
+        self.assertTrue(state.get("fault"))
+        self.assertEqual(_cmds(self.main.sent), ["jog"])
+        self.assertEqual(self.robot.joints, [1, 2, 3, 4, 5, 6])
+
+    def test_joint_read_failure_keeps_old_joints_and_does_not_reconnect(self):
+        self.robot.enabled = 1
+        self.robot.joints = [1, 2, 3, 4, 5, 6]
+        self.main.replies = [_reply("jog")]
+        with mock.patch.object(db.socket, "socket") as socket_ctor:
+            state, code = self.robot.api_stop(4)
+        socket_ctor.assert_not_called()
+        self.assertEqual(code, 200)
+        self.assertEqual(_cmds(self.main.sent), ["jog", "get_joint_pos"])
+        self.assertEqual(state.get("joints"), [1, 2, 3, 4, 5, 6])
+        self.assertIs(self.robot.command, self.main)
+
     def test_j2_j3_jog_rejected_without_send(self):
         for joint in (1, 2):
             self.main.sent = []

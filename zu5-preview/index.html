@@ -1843,6 +1843,18 @@
       paintReadout(measurePose());
       if (window.paintArmPickMessage) window.paintArmPickMessage();
     };
+    window.applyDeviceJointsDisplayOnly = (degrees) => {
+      if (!Array.isArray(degrees) || degrees.length < 6) return;
+      if (degrees.some((value) => typeof value !== "number" || Number.isNaN(value))) return;
+      robotAngles = degrees.slice(0, 6);
+      // Demo 選中時：只保存真機角度，不覆蓋 3D。
+      if (window.isArmPickDemoNow && window.isArmPickDemoNow()) return;
+      degrees.slice(0, 6).forEach((value, index) => { angles[index] = value; });
+      setActivePose("");
+      applyAngles();
+      paintReadout(measurePose());
+      if (window.paintArmPickMessage) window.paintArmPickMessage();
+    };
     let demoIndex = 0;
     let demoProgress = 0;
     const DEMO_SPEED_MIN = 0.4;
@@ -2402,7 +2414,13 @@
       if (!liveJogJointAllowed(joint)) return;
       deviceEnqueue(function () {
         return devicePost("/api/stop", { joint: joint }).then(function (state) {
-          if (armPickReplyFailed(state)) showArmPickCabError("停止失敗", null, state || {});
+          if (armPickReplyFailed(state)) {
+            showArmPickCabError("停止失敗", null, state || {});
+            return state;
+          }
+          if (deviceEnabled && state && state.joints && window.applyDeviceJointsDisplayOnly) {
+            window.applyDeviceJointsDisplayOnly(state.joints);
+          }
           return state;
         }).catch(function (err) {
           showArmPickCabError("停止失敗", err, null);
