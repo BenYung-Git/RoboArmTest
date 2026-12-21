@@ -62,7 +62,7 @@ function testIndexWiring() {
   assert.ok(checkBlock.indexOf("/api/jog") < 0);
   assert.ok(checkBlock.indexOf("/api/wifi/current") >= 0);
   assert.ok(checkBlock.indexOf("/api/state") >= 0);
-  assert.ok(src.indexOf("setInterval(syncWifiCurrent, 4000)") >= 0);
+  assert.ok(src.indexOf("setInterval(syncWifiCurrent, 4000)") < 0);
   assert.ok(src.indexOf("runLinkCheck();") >= 0);
   assert.ok(src.indexOf("if (linkCheckLastJudge) linkCheckApplyJudgeLocks(linkCheckLastJudge)") >= 0);
 }

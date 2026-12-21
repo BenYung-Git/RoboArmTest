@@ -2438,7 +2438,6 @@
         networkTab.removeAttribute("title");
       }
       paintStepTabLocks();
-      // 4 秒 wifi 重查會走這裡；檢查連線結果需蓋回，避免舊鎖規則把網絡斷線打回。
       if (linkCheckLastJudge) linkCheckApplyJudgeLocks(linkCheckLastJudge);
     }
     function syncArmPickDom() {
@@ -4014,31 +4013,10 @@
     if (linkCheckBtn) {
       linkCheckBtn.addEventListener("click", runLinkCheck);
     }
-    function syncWifiCurrent() {
-      if (linkCheckBusy) return;
-      fetch(deviceBridge + "/api/wifi/current")
-        .then(function (response) { return response.json(); })
-        .then(function (body) {
-          if (linkCheckBusy) return;
-          if (body && body.ok && body.connected && body.name) {
-            wifiConnected = true;
-            wifiConnectedName = body.name;
-            wifiCabIp = body.cab_ip || "";
-            selectedNetwork = { name: wifiConnectedName };
-          } else if (!deviceBusy) {
-            wifiConnected = false;
-            wifiConnectedName = "";
-            wifiCabIp = "";
-          }
-          paintWifiIcon();
-        })
-        .catch(function () {});
-    }
     paintPowerEnableIcons(null);
     flowCabinetSetPowerIcon(false);
     applyJointReadOnly();
     paintArmPickMessage();
-    setInterval(syncWifiCurrent, 4000);
     runLinkCheck();
   </script>
 </body>
