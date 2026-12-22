@@ -149,16 +149,25 @@
     }
     .row { margin: 0 0 10px; }
     .row-top {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      display: flex;
       align-items: center;
+      justify-content: space-between;
       font-size: 12.5px;
       margin-bottom: 3px;
     }
-    .row-top > :first-child { justify-self: start; }
-    .row-top > .deg { justify-self: end; }
+    .joint-bar-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 16px;
+      margin: 0 0 2px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1;
+    }
+    .joint-jog-speed,
     .joint-pm-limit {
-      justify-self: center;
       display: inline-flex;
       align-items: center;
       gap: 2px;
@@ -167,6 +176,7 @@
       line-height: 1;
       white-space: nowrap;
     }
+    .joint-jog-speed input[type="number"],
     .joint-pm-limit input[type="number"] {
       width: 36px;
       padding: 1px 2px;
@@ -282,6 +292,36 @@
     .step-bar button:disabled {
       color: #b7b1a8;
       cursor: default;
+    }
+    .joint-lock {
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      border-radius: 7px;
+      display: grid;
+      place-items: center;
+      color: #6d675f;
+      flex: 0 0 26px;
+    }
+    .joint-lock svg {
+      width: 15px;
+      height: 15px;
+      display: block;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .joint-lock.is-locked {
+      color: #9d2c2c;
+      border-color: #e2c2c2;
+      background: #fff7f7;
+    }
+    .joint-lock.is-open {
+      color: #1f7a45;
+      border-color: #b7dcc6;
+      background: #f4fbf6;
     }
     .joint-bar input[type="range"] {
       accent-color: #1657a8;
@@ -919,7 +959,7 @@
       Link3: { file: "meshes/Link3.STL", color: 0xf2f1ee, metalness: 0.05, roughness: 0.46 },
       Link4: { file: "meshes/Link4.STL", color: 0xf5f4f1, metalness: 0.06, roughness: 0.44 },
       Link5: { file: "meshes/Link5.STL", color: 0xf3f2ef, metalness: 0.06, roughness: 0.44 },
-      Link6: { file: "meshes/Link6.STL", color: 0x2f2f2f, metalness: 0.62, roughness: 0.32 },
+      Link6: { file: "meshes/Link6.STL", color: 0xf3f2ef, metalness: 0.08, roughness: 0.42 },
     };
 
     const JOINTS = [
@@ -1252,7 +1292,7 @@
     const flangeCenter = new THREE.Group();
     flangeCenter.position.set(0, 0, -0.0015);
     linkGroups.Link6.add(flangeCenter);
-    const centerMat = new THREE.MeshBasicMaterial({ color: 0xf4f1ea, depthTest: false });
+    const centerMat = new THREE.MeshBasicMaterial({ color: 0xf4f1ea, depthTest: true });
     function addCenterBar(width, height) {
       const bar = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.001), centerMat);
       bar.position.z = 0.0014;
@@ -1396,14 +1436,50 @@
     const inputs = [];
     const jointDown = [];
     const jointUp = [];
+    const jointLockBtn = [];
+    const jointIconLocked = Array(JOINTS.length).fill(false);
+    const JOINT_LOCK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>';
+    const JOINT_OPEN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 7.6-1.7"></path></svg>';
+    function paintJointLockIcons() {
+      jointLockBtn.forEach((button, i) => {
+        if (!button) return;
+        var locked = Boolean(jointIconLocked[i]);
+        button.classList.toggle("is-locked", locked);
+        button.classList.toggle("is-open", !locked);
+        button.innerHTML = locked ? JOINT_LOCK_SVG : JOINT_OPEN_SVG;
+        button.title = locked ? "關節已鎖" : "關節釋放";
+        button.setAttribute("aria-label", button.title);
+        button.setAttribute("aria-pressed", locked ? "true" : "false");
+      });
+    }
+    function resetJointIconLocks() {
+      var locked = Boolean(window.isArmPickDemoNow) && !window.isArmPickDemoNow();
+      jointIconLocked.forEach((_, i) => { jointIconLocked[i] = locked; });
+      paintJointLockIcons();
+      paintJointEnds();
+    }
+    window.resetJointIconLocks = resetJointIconLocks;
+    window.jointIconLockedNow = (index) => Boolean(jointIconLocked[index]);
     const jointHeld = Array(JOINTS.length).fill(false);
     const jointIdle = Array(JOINTS.length).fill(0);
     const JOINT_DEG_PER_SEC = 20;
     const JOG_MAX_HOLD_SEC = 20;
     const J2_MARGIN_DEG = 20;
     const J3_MARGIN_DEG = 20;
+    const JOINT_JOG_STEP_DEG = 2;
+    const JOINT_JOG_STEP_MIN_DEG = 1;
+    const JOINT_JOG_STEP_MAX_DEG = 20;
     let j2MarginSettingDeg = J2_MARGIN_DEG;
     let j3MarginSettingDeg = J3_MARGIN_DEG;
+    const jointJogStepDeg = Array(JOINTS.length).fill(JOINT_JOG_STEP_DEG);
+    function clampJointJogStepDeg(value) {
+      var n = Number(value);
+      if (!Number.isFinite(n)) return JOINT_JOG_STEP_DEG;
+      n = Math.round(n);
+      if (n < JOINT_JOG_STEP_MIN_DEG) return JOINT_JOG_STEP_MIN_DEG;
+      if (n > JOINT_JOG_STEP_MAX_DEG) return JOINT_JOG_STEP_MAX_DEG;
+      return n;
+    }
     const jogMaxHoldSecInput = document.getElementById("jogMaxHoldSec");
     function jointTravelMinMaxDeg(index) {
       var joint = JOINTS[index];
@@ -1532,11 +1608,11 @@
       var linked = Boolean(window.deviceLinkedNow && window.deviceLinkedNow());
       inputs.forEach((input, i) => {
         // Demo：滑桿可拖；真機僅 J1／J4／J5／J6 可點動，J2／J3 維持鎖定。
-        var axisLocked = locked;
+        var axisLocked = locked || Boolean(jointIconLocked[i]);
         if (!demoMode && linked) {
-          axisLocked = locked || !liveJogJointAllowed(i);
+          axisLocked = axisLocked || !liveJogJointAllowed(i);
         }
-        if (demoMode) input.disabled = locked;
+        if (demoMode) input.disabled = locked || Boolean(jointIconLocked[i]);
         else input.disabled = true;
         input.tabIndex = -1;
         if (axisLocked) {
@@ -1576,9 +1652,8 @@
       if (jogIndex >= 0 && jogTravel < 0.2) {
         const index = jogIndex;
         const range = effectiveJointMinMax(index);
-        const speed = Number(demoSpeedInput.value) || DEMO_SPEED_MIN;
         const next = angles.slice();
-        let target = angles[index] + jogDir * 5 * speed;
+        let target = angles[index] + jogDir * jointJogStepDeg[index];
         target = Math.min(range.max, Math.max(range.min, target));
         next[index] = target;
         acceptAngles(next);
@@ -1591,6 +1666,10 @@
     function beginJog(index, direction, event) {
       if (event.button !== 0) return;
       if (jogHoldExhausted) {
+        event.preventDefault();
+        return;
+      }
+      if (jointIconLocked[index]) {
         event.preventDefault();
         return;
       }
@@ -1731,9 +1810,43 @@
       }
       const deg = document.createElement("span");
       deg.className = "deg";
-      top.append(name, mid, deg);
+      top.append(name, deg);
+      const meta = document.createElement("div");
+      meta.className = "joint-bar-meta";
+      const speedBox = document.createElement("span");
+      speedBox.className = "joint-jog-speed";
+      const speedLabel = document.createElement("span");
+      speedLabel.textContent = "點動速度";
+      const speedInput = document.createElement("input");
+      speedInput.type = "number";
+      speedInput.min = String(JOINT_JOG_STEP_MIN_DEG);
+      speedInput.max = String(JOINT_JOG_STEP_MAX_DEG);
+      speedInput.step = "1";
+      speedInput.inputMode = "numeric";
+      speedInput.value = String(jointJogStepDeg[i]);
+      speedInput.setAttribute("aria-label", joint.id + " 點動速度 度");
+      const speedUnit = document.createElement("span");
+      speedUnit.textContent = "度";
+      function commitJogStep() {
+        jointJogStepDeg[i] = clampJointJogStepDeg(speedInput.value);
+        speedInput.value = String(jointJogStepDeg[i]);
+      }
+      speedInput.addEventListener("change", commitJogStep);
+      speedInput.addEventListener("blur", commitJogStep);
+      speedBox.append(speedLabel, speedInput, speedUnit);
+      meta.append(speedBox);
+      if (i === 1 || i === 2) meta.append(mid);
       const bar = document.createElement("div");
       bar.className = "step-bar joint-bar";
+      const lockBtn = document.createElement("button");
+      lockBtn.type = "button";
+      lockBtn.className = "joint-lock";
+      lockBtn.addEventListener("click", function () {
+        jointIconLocked[i] = !jointIconLocked[i];
+        if (jointIconLocked[i] && jogIndex === i) stopJog(false);
+        paintJointLockIcons();
+        paintJointEnds();
+      });
       const down = document.createElement("button");
       down.type = "button";
       down.textContent = "−";
@@ -1751,6 +1864,10 @@
       input.disabled = true;
       input.tabIndex = -1;
       input.addEventListener("input", function () {
+        if (jointIconLocked[i]) {
+          input.value = String(angles[i]);
+          return;
+        }
         if (window.isArmPickDemoNow && window.isArmPickDemoNow()) {
           var next = angles.slice();
           var range = effectiveJointMinMax(i);
@@ -1777,14 +1894,16 @@
           }
         });
       }
-      bar.append(down, input, up);
-      row.append(top, bar);
+      bar.append(lockBtn, down, input, up);
+      row.append(top, meta, bar);
       sliderRoot.append(row);
       readouts.push(deg);
       inputs.push(input);
       jointDown.push(down);
       jointUp.push(up);
+      jointLockBtn.push(lockBtn);
     });
+    paintJointLockIcons();
 
     function restoreSliderLimits() {
       inputs.forEach((input) => {
@@ -1912,6 +2031,101 @@
       linkGroups[name].add(mesh);
       armMeshes[name] = mesh;
     }));
+    function splitGeometryByZ(geometry, zCut) {
+      const source = geometry.index ? geometry.toNonIndexed() : geometry;
+      const pos = source.getAttribute("position");
+      const norm = source.getAttribute("normal");
+      const housing = [];
+      const flange = [];
+      const housingN = [];
+      const flangeN = [];
+      for (let i = 0; i < pos.count; i += 3) {
+        const z = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
+        const target = z <= zCut ? flange : housing;
+        const targetN = z <= zCut ? flangeN : housingN;
+        for (let k = 0; k < 3; k++) {
+          target.push(pos.getX(i + k), pos.getY(i + k), pos.getZ(i + k));
+          if (norm) targetN.push(norm.getX(i + k), norm.getY(i + k), norm.getZ(i + k));
+        }
+      }
+      const make = (arr, narr) => {
+        const next = new THREE.BufferGeometry();
+        next.setAttribute("position", new THREE.Float32BufferAttribute(arr, 3));
+        if (narr.length) next.setAttribute("normal", new THREE.Float32BufferAttribute(narr, 3));
+        else next.computeVertexNormals();
+        return next;
+      };
+      return { housing: make(housing, housingN), flange: make(flange, flangeN) };
+    }
+    const link6Split = splitGeometryByZ(armMeshes.Link6.geometry, -0.0375);
+    armMeshes.Link6.geometry.dispose();
+    armMeshes.Link6.geometry = link6Split.housing;
+    const link6Flange = new THREE.Mesh(
+      link6Split.flange,
+      new THREE.MeshStandardMaterial({ color: 0xe4e7ea, metalness: 0.78, roughness: 0.26 })
+    );
+    link6Flange.castShadow = true;
+    link6Flange.receiveShadow = true;
+    linkGroups.Link6.add(link6Flange);
+    armMeshes.Link6Flange = link6Flange;
+    const silverRingMat = new THREE.MeshStandardMaterial({
+      color: 0xd7dbe0,
+      metalness: 0.98,
+      roughness: 0.16,
+    });
+    // 實機膠邊取自關節近照，灰啡啞面。
+    const rubberRingMat = new THREE.MeshStandardMaterial({
+      color: 0x6f6c62,
+      metalness: 0.03,
+      roughness: 0.9,
+    });
+    function addJointRing(link, axis, position, radius, width, material) {
+      const parent = linkGroups[link];
+      if (!parent) return;
+      const band = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius, radius, width, 72, 1, true),
+        material
+      );
+      if (axis === "x") band.rotation.z = Math.PI / 2;
+      else if (axis === "z") band.rotation.x = Math.PI / 2;
+      band.position.set(position[0], position[1], position[2]);
+      band.castShadow = true;
+      band.receiveShadow = true;
+      parent.add(band);
+    }
+    function addSilverBand(link, axis, position, radius, width) {
+      addJointRing(link, axis, position, radius, width, silverRingMat);
+    }
+    function addRubberBand(link, axis, position, radius, width) {
+      addJointRing(link, axis, position, radius, width, rubberRingMat);
+    }
+    // 實機關節：銀邊靠關節端面，膠邊緊貼銀邊並朝向連桿本體。
+    addSilverBand("Link1", "z", [0, 0, -0.075], 0.0612, 0.007);
+    addRubberBand("Link1", "z", [0, 0, -0.0662], 0.0609, 0.010);
+    addSilverBand("Link1", "z", [0, 0, 0.071], 0.0612, 0.007);
+    addRubberBand("Link1", "z", [0, 0, 0.0634], 0.0608, 0.0082);
+    addSilverBand("Link2", "z", [0.0005, 0, -0.0692], 0.0614, 0.0065);
+    addRubberBand("Link2", "z", [0.0005, 0, -0.0768], 0.0611, 0.0085);
+    addSilverBand("Link2", "z", [0.0005, 0, -0.216], 0.0616, 0.0065);
+    addRubberBand("Link2", "z", [0.0005, 0, -0.2088], 0.0613, 0.0085);
+    addSilverBand("Link2", "z", [0.430, 0, -0.0692], 0.0614, 0.0065);
+    addRubberBand("Link2", "z", [0.430, 0, -0.0768], 0.0611, 0.0085);
+    addSilverBand("Link2", "z", [0.430, 0, -0.216], 0.0616, 0.0065);
+    addRubberBand("Link2", "z", [0.430, 0, -0.2088], 0.0613, 0.0085);
+    addSilverBand("Link3", "z", [0.3685, 0, -0.058], 0.0428, 0.007);
+    addRubberBand("Link3", "z", [0.3685, 0, -0.049], 0.0425, 0.010);
+    addSilverBand("Link3", "z", [0.3685, 0, 0.0502], 0.0428, 0.0055);
+    addRubberBand("Link3", "z", [0.3685, 0, 0.0436], 0.0425, 0.007);
+    addSilverBand("Link4", "y", [0, -0.058, 0], 0.0428, 0.007);
+    addRubberBand("Link4", "y", [0, -0.0485, 0], 0.0425, 0.011);
+    addSilverBand("Link4", "y", [0, 0.0505, 0], 0.0428, 0.0055);
+    addRubberBand("Link4", "y", [0, 0.0438, 0], 0.0425, 0.007);
+    addSilverBand("Link5", "y", [0, -0.066, 0], 0.0426, 0.007);
+    addRubberBand("Link5", "y", [0, -0.056, 0], 0.0423, 0.012);
+    addSilverBand("Link5", "y", [0, 0.056, 0], 0.0426, 0.007);
+    addRubberBand("Link5", "y", [0, 0.0475, 0], 0.0423, 0.009);
+    addSilverBand("Link6", "z", [0, 0, -0.0104], 0.0417, 0.0042);
+    addRubberBand("Link6", "z", [0, 0, -0.0160], 0.0414, 0.0064);
     showJointStl = (index) => {
       const name = JOINTS[index].child;
       const mesh = armMeshes[name];
@@ -1919,6 +2133,11 @@
       mesh.material.color.setHex(0x9a9a9a);
       mesh.material.metalness = 0.02;
       mesh.material.roughness = 0.82;
+      if (name === "Link6" && armMeshes.Link6Flange) {
+        armMeshes.Link6Flange.material.color.setHex(0x9a9a9a);
+        armMeshes.Link6Flange.material.metalness = 0.02;
+        armMeshes.Link6Flange.material.roughness = 0.82;
+      }
     };
     hideJointStl = (index) => {
       if (jointHeld[index]) return;
@@ -1929,6 +2148,11 @@
       mesh.material.color.setHex(spec.color);
       mesh.material.metalness = spec.metalness;
       mesh.material.roughness = spec.roughness;
+      if (name === "Link6" && armMeshes.Link6Flange) {
+        armMeshes.Link6Flange.material.color.setHex(0xe4e7ea);
+        armMeshes.Link6Flange.material.metalness = 0.78;
+        armMeshes.Link6Flange.material.roughness = 0.26;
+      }
     };
 
     applyAngles();
@@ -1999,6 +2223,76 @@
     logoTexture.colorSpace = THREE.SRGBColorSpace;
     logoTexture.magFilter = THREE.LinearFilter;
     logoTexture.minFilter = THREE.LinearFilter;
+    const jointIconTexture = await new THREE.TextureLoader().loadAsync("jointIcon.png");
+    function makeJointBadgeTexture(iconImage) {
+      const size = 512;
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      const cx = size / 2;
+      const cy = size / 2;
+      ctx.clearRect(0, 0, size, size);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, size * 0.49, 0, Math.PI * 2);
+      ctx.clip();
+      const metal = ctx.createRadialGradient(cx, cy, 18, cx, cy, size * 0.5);
+      metal.addColorStop(0, "#5e574a");
+      metal.addColorStop(0.45, "#766e5e");
+      metal.addColorStop(1, "#948b76");
+      ctx.fillStyle = metal;
+      ctx.fillRect(0, 0, size, size);
+      ctx.globalAlpha = 0.14;
+      ctx.strokeStyle = "#d5ccba";
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 96; i += 1) {
+        const angle = (i / 96) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(angle) * size, cy + Math.sin(angle) * size);
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.strokeStyle = "#2f8f3a";
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.arc(cx, cy, size * 0.405, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "#2c8a38";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      function drawArc(text, radius, start, end, font, flip) {
+        const chars = Array.from(text);
+        const last = Math.max(chars.length - 1, 1);
+        for (let i = 0; i < chars.length; i += 1) {
+          const angle = start + (end - start) * (i / last);
+          ctx.save();
+          ctx.translate(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
+          ctx.rotate(angle + (flip ? -Math.PI / 2 : Math.PI / 2));
+          ctx.font = font;
+          ctx.fillText(chars[i], 0, 0);
+          ctx.restore();
+        }
+      }
+      drawArc("和利綠色動力有限公司", size * 0.345, Math.PI * 1.14, Math.PI * 1.86, "600 34px Microsoft JhengHei, PingFang TC, sans-serif", false);
+      drawArc("Wo Lee Green Solutions Limited", size * 0.345, Math.PI * 0.86, Math.PI * 0.14, "600 26px Segoe UI, sans-serif", true);
+      const iconSize = size * 0.40;
+      ctx.drawImage(iconImage, cx - iconSize / 2, cy - iconSize / 2 + 4, iconSize, iconSize);
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = 8;
+      return texture;
+    }
+    const jointBadgeTexture = makeJointBadgeTexture(jointIconTexture.image);
+    const jointBadgeMaterial = new THREE.MeshBasicMaterial({
+      map: jointBadgeTexture,
+      transparent: true,
+      toneMapped: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+    });
     const logoMaterial = new THREE.MeshBasicMaterial({
       map: logoTexture,
       transparent: true,
@@ -2036,7 +2330,7 @@
       const facing = zSign > 0 ? 1 : -1;
       const iconX = facing * (left + logoSize / 2);
       const textX = facing * (left + logoSize + gap + textW / 2);
-      const logo = new THREE.Mesh(new THREE.PlaneGeometry(logoSize, logoSize), logoMaterial);
+      const logo = new THREE.Mesh(new THREE.PlaneGeometry(logoSize, logoSize), jointBadgeMaterial);
       logo.position.set(iconX, rowY, z);
       if (zSign < 0) logo.rotation.y = Math.PI;
       logo.renderOrder = 2;
@@ -2062,11 +2356,10 @@
       ["Link3", 0.3196, -0.0005, -0.0012, 1, 0, 0, 0.081],
       ["Link4", -0.0011, -0.0007, 0.0488, 0, 0, 1, 0.088],
       ["Link4", -0.0004, -0.0682, -0.0007, 0, -1, 0, 0.081],
+      ["Link4", -0.0005, 0.0553, -0.0007, 0, 1, 0, 0.081],
       ["Link5", -0.0004, 0.067, 0.0002, 0, 1, 0, 0.081],
       ["Link5", -0.0002, -0.0755, 0.0002, 0, -1, 0, 0.08],
       ["Link5", -0.0004, -0.0007, -0.0493, 0, 0, -1, 0.0885],
-      ["Link6", -0.0011, 0.0004, -0.0017, 0, 0, 1, 0.077],
-      ["Link6", -0.002, 0.0005, -0.044, 0, 0, -1, 0.0838],
       ["Link2", -0.002, 0.0038, -0.2212, 0, 0, -1, 0.113],
       ["Link2", 0.4324, -0.0049, -0.2212, 0, 0, -1, 0.113],
       ["Link1", 0.0005, 0.0684, 0.0086, 0, 1, 0, 0.132],
@@ -2075,22 +2368,80 @@
     faceLogos.forEach(([link, x, y, z, nx, ny, nz, diameter]) => {
       const parent = armMeshes[link];
       if (!parent) return;
-      const logo = new THREE.Mesh(new THREE.CircleGeometry(diameter * 0.6 / 2, 48), logoMaterial);
+      const logoRadius = diameter * 0.40;
       logoNormal.set(nx, ny, nz);
+      const logo = new THREE.Mesh(new THREE.CircleGeometry(logoRadius, 64), jointBadgeMaterial);
       logo.position.set(x, y, z).addScaledVector(logoNormal, 0.0012);
       logo.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), logoNormal);
       logo.renderOrder = 2;
       parent.add(logo);
+      const rim = new THREE.Mesh(
+        new THREE.TorusGeometry(logoRadius + diameter * 0.018, diameter * 0.016, 10, 64),
+        silverRingMat
+      );
+      rim.position.copy(logo.position).addScaledVector(logoNormal, 0.0005);
+      rim.quaternion.copy(logo.quaternion);
+      rim.castShadow = true;
+      rim.receiveShadow = true;
+      parent.add(rim);
     });
-    const flange = armMeshes.Link6;
-    if (flange) {
-      const markMat = new THREE.MeshBasicMaterial({ color: 0x9d2c2c });
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.006, 0.02), markMat);
-      stripe.position.set(0.0435, 0, -0.03);
-      flange.add(stripe);
-      const tick = new THREE.Mesh(new THREE.BoxGeometry(0.0035, 0.009, 0.0014), markMat);
-      tick.position.set(0, 0.0275, -0.0002);
-      flange.add(tick);
+    if (armMeshes.Link6) {
+      const buttonMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.28, roughness: 0.46 });
+      const ringMat = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, metalness: 0.18, roughness: 0.58 });
+      function faceOutward(object, angle, radius, z) {
+        const normal = new THREE.Vector3(Math.cos(angle), Math.sin(angle), 0);
+        object.position.set(normal.x * radius, normal.y * radius, z);
+        object.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+      }
+      function addWristButton(angle) {
+        const group = new THREE.Group();
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0064, 0.00115, 8, 28), ringMat);
+        const cap = new THREE.Mesh(new THREE.CircleGeometry(0.0055, 28), buttonMat);
+        cap.position.z = 0.00035;
+        group.add(ring, cap);
+        faceOutward(group, angle, 0.0417, -0.0224);
+        linkGroups.Link6.add(group);
+      }
+      function addWristLabel(text, angle, width) {
+        const canvas = document.createElement("canvas");
+        canvas.width = 256;
+        canvas.height = 80;
+        const ctx = canvas.getContext("2d");
+        ctx.clearRect(0, 0, 256, 80);
+        ctx.fillStyle = "#1c1c1c";
+        ctx.font = "700 54px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(text, 128, 42);
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        const label = new THREE.Mesh(
+          new THREE.PlaneGeometry(width, 0.0072),
+          new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide })
+        );
+        const normal = new THREE.Vector3(Math.cos(angle), Math.sin(angle), 0);
+        const xAxis = new THREE.Vector3(-normal.y, normal.x, 0);
+        const yAxis = new THREE.Vector3(0, 0, 1);
+        label.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xAxis, yAxis, normal));
+        label.position.set(normal.x * 0.0419, normal.y * 0.0419, -0.0328);
+        linkGroups.Link6.add(label);
+      }
+      addWristButton(0.52);
+      addWristButton(-0.52);
+      addWristLabel("FREE", 0.52, 0.0185);
+      addWristLabel("POINT", -0.52, 0.023);
+      const holeMat = new THREE.MeshStandardMaterial({ color: 0x4a4e52, metalness: 0.42, roughness: 0.48 });
+      const bore = new THREE.Mesh(new THREE.CircleGeometry(0.0156, 40), holeMat);
+      bore.position.set(0, 0, -0.04415);
+      bore.rotation.y = Math.PI;
+      linkGroups.Link6.add(bore);
+      for (let i = 0; i < 4; i++) {
+        const angle = Math.PI / 4 + i * Math.PI / 2;
+        const hole = new THREE.Mesh(new THREE.CircleGeometry(0.0033, 20), holeMat);
+        hole.position.set(Math.cos(angle) * 0.025, Math.sin(angle) * 0.025, -0.04018);
+        hole.rotation.y = Math.PI;
+        linkGroups.Link6.add(hole);
+      }
     }
     const rawCanvas = document.getElementById("rawCanvas");
     const rawRenderer = new THREE.WebGLRenderer({ antialias: true, canvas: rawCanvas });
@@ -2118,7 +2469,6 @@
 
     document.getElementById("loading").remove();
     document.getElementById("panel").hidden = false;
-
     function resize() {
       const width = view.clientWidth;
       const height = view.clientHeight;
@@ -2314,6 +2664,7 @@
       setActivePose("");
       applyAngles();
       paintReadout(measurePose());
+      if (window.resetJointIconLocks) window.resetJointIconLocks();
       applyJointReadOnly();
       if (isArmPickDemoNow()) armPickOverlayMessage = "";
       paintArmPickMessage();
