@@ -214,7 +214,7 @@
       accent-color: var(--accent);
       margin: 0;
     }
-    .poses { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 10px; }
+    .poses { display: none; }
     button {
       appearance: none;
       border: 1px solid var(--line);
@@ -234,12 +234,161 @@
       font-size: 12.5px;
       margin: 2px 0 10px;
     }
-    .demo-toggle { margin-bottom: 4px; }
-    .demo-speed { margin: 0 0 10px 22px; }
+    .flow-icon-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 8px 0 4px;
+    }
+    .flow-icon-row button {
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border-radius: 7px;
+      font-size: 14px;
+      line-height: 1;
+    }
+    .flow-icon-row button:disabled {
+      color: #b7b1a8;
+      cursor: default;
+    }
+    .flow-icon-row button[hidden] { display: none; }
+    .flow-pick-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 2px 0 4px;
+      font-size: 12.5px;
+    }
+    .flow-exec-speed {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0 0 6px;
+      font-size: 12.5px;
+    }
+    .flow-exec-speed input {
+      width: 42px;
+      padding: 3px 4px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      font: inherit;
+      font-size: 12.5px;
+      text-align: center;
+    }
+    .flow-exec-speed button {
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      border-radius: 7px;
+    }
+    .flow-exec-speed button:disabled {
+      color: #b7b1a8;
+      cursor: default;
+    }
+    #flowNote {
+      min-height: 16px;
+      margin: 0 0 8px;
+      color: #9d2c2c;
+      font-size: 12px;
+      line-height: 1.3;
+    }
+    #flowDialog[hidden],
+    #flowConfirm[hidden] { display: none; }
+    #flowDialog,
+    #flowConfirm {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(28, 27, 25, 0.28);
+    }
+    .flow-dialog-card {
+      width: 280px;
+      padding: 14px;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      font-size: 12.5px;
+    }
+    .flow-dialog-card label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .flow-dialog-card input[type="text"] {
+      flex: 1;
+      min-width: 0;
+      padding: 5px 6px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      font: inherit;
+    }
+    .flow-dialog-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    #flowNameError,
+    #flowSaveError {
+      margin: 6px 0 0;
+      color: #9d2c2c;
+      font-size: 12px;
+    }
+    #flowConfirmBody {
+      margin: 0 0 10px;
+      white-space: pre-line;
+      line-height: 1.45;
+    }
+    .flow-pick-row span { flex: 0 0 auto; }
+    #flowPick {
+      flex: 1;
+      min-width: 0;
+      padding: 5px 8px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+      font: inherit;
+      font-size: 12.5px;
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .demo-speed {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0 0 10px;
+      font-size: 12.5px;
+    }
+    .demo-speed .deg {
+      flex: 0 0 auto;
+      white-space: nowrap;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 2px 0 10px;
+    }
+    .toggle-row .toggle {
+      margin: 0;
+      white-space: nowrap;
+    }
     .step-bar {
       display: flex;
       align-items: center;
       gap: 6px;
+    }
+    .demo-speed .step-bar {
+      flex: 0 0 auto;
+      margin-left: auto;
+    }
+    .demo-speed .step-bar input[type="range"] {
+      flex: 0 0 72px;
+      width: 72px;
     }
     .step-bar input[type="range"] {
       flex: 1;
@@ -302,6 +451,8 @@
       place-items: center;
       color: #6d675f;
       flex: 0 0 26px;
+      cursor: default;
+      pointer-events: none;
     }
     .joint-lock svg {
       width: 15px;
@@ -868,20 +1019,41 @@
       <input id="jogMaxHoldSec" type="number" min="1" max="60" step="1" inputmode="numeric" />
     </label>
     <div class="poses" id="poses"></div>
-    <label class="toggle demo-toggle"><input id="demo" type="checkbox" /> 標準示範</label>
-    <div class="row demo-speed">
-      <div class="row-top">
-        <span>速度</span>
-        <span class="deg" id="demoSpeedReadout">0.4× · 10.0 秒</span>
-      </div>
+    <div class="flow-icon-row">
+      <button type="button" id="flowAddBtn" title="新增及儲存流程" aria-label="新增及儲存流程">＋</button>
+      <button type="button" id="flowPreviewBtn" title="3D 預覧流程" aria-label="3D 預覧流程" disabled>▶</button>
+      <button type="button" id="flowRunBtn" title="執行流程" aria-label="執行流程" disabled>⏵</button>
+      <button type="button" id="flowPauseBtn" title="暫停" aria-label="暫停" hidden>⏸</button>
+      <button type="button" id="flowStopBtn" title="停止" aria-label="停止" hidden>■</button>
+    </div>
+    <label class="flow-pick-row" for="flowPick">
+      <span>流程</span>
+      <select id="flowPick" aria-label="流程">
+        <option value=""></option>
+        <option value="standard-demo">標準示範</option>
+      </select>
+    </label>
+    <div class="flow-exec-speed">
+      <span>執行速度</span>
+      <button type="button" id="flowSpeedDown" aria-label="降低執行速度">−</button>
+      <input id="flowSpeed" type="text" value="5" readonly tabindex="-1" aria-label="執行速度" />
+      <button type="button" id="flowSpeedUp" aria-label="提高執行速度">+</button>
+      <span>°/s</span>
+    </div>
+    <p id="flowNote" hidden></p>
+    <div class="demo-speed">
+      <span>速度</span>
+      <span class="deg" id="demoSpeedReadout">0.4× · 10.0 秒</span>
       <div class="step-bar">
         <button type="button" id="demoSpeedDown" aria-label="減慢">−</button>
         <input id="demoSpeed" type="range" min="0.4" max="2.5" step="0.1" value="0.4" disabled tabindex="-1" />
         <button type="button" id="demoSpeedUp" aria-label="加快">+</button>
       </div>
     </div>
-    <label class="toggle"><input id="scaleOn" type="checkbox" /> 顯示與實機同比例</label>
-    <label class="toggle"><input id="rawOn" type="checkbox" /> 顯示原關節圖</label>
+    <div class="toggle-row">
+      <label class="toggle"><input id="scaleOn" type="checkbox" /> 顯示與實機同比例</label>
+      <label class="toggle"><input id="rawOn" type="checkbox" /> 顯示原關節圖</label>
+    </div>
     <ul class="scale-list">
       <li><span>大臂 J2–J3</span><b id="lenUpper">430 mm</b></li>
       <li><span>小臂 J3–J4</span><b id="lenFore">386 mm</b></li>
@@ -1452,9 +1624,23 @@
         button.setAttribute("aria-pressed", locked ? "true" : "false");
       });
     }
+    function jointIconsShouldLock() {
+      // Demo 照原流程解鎖。真機只在選定真機項目且這次實查已使能時全部解鎖。
+      if (window.isArmPickDemoNow && window.isArmPickDemoNow()) return false;
+      if (window.LinkCheckLogic && window.LinkCheckLogic.realJointsUnlocked) {
+        return !window.LinkCheckLogic.realJointsUnlocked({
+          demoSelected: false,
+          enableKnown: linkCheckLiveEnableKnown,
+          enabled: linkCheckLiveEnable
+        });
+      }
+      return !(linkCheckLiveEnableKnown && linkCheckLiveEnable);
+    }
     function resetJointIconLocks() {
-      var locked = Boolean(window.isArmPickDemoNow) && !window.isArmPickDemoNow();
+      var locked = jointIconsShouldLock();
+      var wasLocked = jointIconLocked.some(function (flag) { return Boolean(flag); });
       jointIconLocked.forEach((_, i) => { jointIconLocked[i] = locked; });
+      if (locked && !wasLocked && jogIndex >= 0) stopJog(false);
       paintJointLockIcons();
       paintJointEnds();
     }
@@ -1607,7 +1793,7 @@
       var demoMode = Boolean(window.isArmPickDemoNow && window.isArmPickDemoNow());
       var linked = Boolean(window.deviceLinkedNow && window.deviceLinkedNow());
       inputs.forEach((input, i) => {
-        // Demo：滑桿可拖；真機僅 J1／J4／J5／J6 可點動，J2／J3 維持鎖定。
+        // Demo：滑桿可拖；真機 J1–J6 可點動。
         var axisLocked = locked || Boolean(jointIconLocked[i]);
         if (!demoMode && linked) {
           axisLocked = axisLocked || !liveJogJointAllowed(i);
@@ -1661,9 +1847,24 @@
       stopJog(false);
     }
     function liveJogJointAllowed(index) {
-      return index === 0 || index === 3 || index === 4 || index === 5;
+      return index === 0 || index === 1 || index === 2 || index === 3 || index === 4 || index === 5;
     }
+    function clearFlowPickSelection() {
+      var flowPick = document.getElementById("flowPick");
+      if (!flowPick) return;
+      if (flowPick.value !== "") {
+        flowPick.value = "";
+        flowPick.dispatchEvent(new Event("change"));
+      } else if (window.paintFlowActions) {
+        window.paintFlowActions();
+      }
+    }
+    window.clearFlowPickSelection = clearFlowPickSelection;
     function beginJog(index, direction, event) {
+      if (window.flowMotionBusy) {
+        event.preventDefault();
+        return;
+      }
       if (event.button !== 0) return;
       if (jogHoldExhausted) {
         event.preventDefault();
@@ -1685,7 +1886,7 @@
           return;
         }
         event.preventDefault();
-        document.getElementById("demo").checked = false;
+        clearFlowPickSelection();
         demoOn = false;
         setActivePose("");
         stopJog(false);
@@ -1706,7 +1907,7 @@
         return;
       }
       event.preventDefault();
-      document.getElementById("demo").checked = false;
+      clearFlowPickSelection();
       demoOn = false;
       setActivePose("");
       stopJog(false);
@@ -1841,12 +2042,8 @@
       const lockBtn = document.createElement("button");
       lockBtn.type = "button";
       lockBtn.className = "joint-lock";
-      lockBtn.addEventListener("click", function () {
-        jointIconLocked[i] = !jointIconLocked[i];
-        if (jointIconLocked[i] && jogIndex === i) stopJog(false);
-        paintJointLockIcons();
-        paintJointEnds();
-      });
+      lockBtn.tabIndex = -1;
+      lockBtn.setAttribute("aria-disabled", "true");
       const down = document.createElement("button");
       down.type = "button";
       down.textContent = "−";
@@ -1916,30 +2113,10 @@
     let activePose = "lift";
     function setActivePose(key) {
       activePose = key;
+      if (!poseBox) return;
       for (const button of poseBox.querySelectorAll("button")) {
         button.classList.toggle("active", button.dataset.pose === key);
       }
-    }
-    for (const [key, pose] of Object.entries(POSES)) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.dataset.pose = key;
-      button.textContent = pose.name;
-      button.addEventListener("click", () => {
-        if (window.jointPanelLockedNow && window.jointPanelLockedNow()) return;
-        var demoMode = Boolean(window.isArmPickDemoNow && window.isArmPickDemoNow());
-        // 真機階段 A：姿勢鈕不得改 3D（只跟真機回報）。
-        if (!demoMode && window.deviceLinkedNow && window.deviceLinkedNow()) return;
-        stopJog();
-        document.getElementById("demo").checked = false;
-        demoOn = false;
-        const next = pose.deg.slice();
-        const changed = next.map((value, index) => Math.abs(angles[index] - value) > 0.05);
-        if (!acceptAngles(next)) return;
-        changed.forEach((did, index) => { if (did) touchJoint(index); });
-        setActivePose(key);
-      });
-      poseBox.append(button);
     }
 
     const tour = [POSES.lift.deg, POSES.reach.deg, POSES.fold.deg, [-24, 22, 96, -18, 55, 18]];
@@ -1953,7 +2130,7 @@
       if (window.isArmPickDemoNow && window.isArmPickDemoNow()) return;
       if (demoOn) {
         demoOn = false;
-        document.getElementById("demo").checked = false;
+        clearFlowPickSelection();
       }
       stopJog();
       degrees.slice(0, 6).forEach((value, index) => { angles[index] = value; });
@@ -1998,8 +2175,8 @@
     demoSpeedDown.addEventListener("click", () => stepDemoSpeed(-1));
     demoSpeedUp.addEventListener("click", () => stepDemoSpeed(1));
     paintDemoSpeed();
-    document.getElementById("demo").addEventListener("change", (event) => {
-      demoOn = event.target.checked;
+    document.getElementById("flowPick").addEventListener("change", (event) => {
+      demoOn = event.target.value === "standard-demo";
       demoProgress = 0;
       if (demoOn) {
         stopJog();
@@ -2057,22 +2234,22 @@
       };
       return { housing: make(housing, housingN), flange: make(flange, flangeN) };
     }
-    const link6Split = splitGeometryByZ(armMeshes.Link6.geometry, -0.0375);
-    armMeshes.Link6.geometry.dispose();
-    armMeshes.Link6.geometry = link6Split.housing;
-    const link6Flange = new THREE.Mesh(
-      link6Split.flange,
-      new THREE.MeshStandardMaterial({ color: 0xe4e7ea, metalness: 0.78, roughness: 0.26 })
-    );
-    link6Flange.castShadow = true;
-    link6Flange.receiveShadow = true;
-    linkGroups.Link6.add(link6Flange);
-    armMeshes.Link6Flange = link6Flange;
     const silverRingMat = new THREE.MeshStandardMaterial({
       color: 0xd7dbe0,
       metalness: 0.98,
       roughness: 0.16,
     });
+    const link6Split = splitGeometryByZ(armMeshes.Link6.geometry, -0.0375);
+    armMeshes.Link6.geometry.dispose();
+    armMeshes.Link6.geometry = link6Split.housing;
+    const link6Flange = new THREE.Mesh(
+      link6Split.flange,
+      new THREE.MeshStandardMaterial({ color: 0xb7b5af, metalness: 0.7, roughness: 0.3 })
+    );
+    link6Flange.castShadow = true;
+    link6Flange.receiveShadow = true;
+    linkGroups.Link6.add(link6Flange);
+    armMeshes.Link6Flange = link6Flange;
     // 實機膠邊取自關節近照，灰啡啞面。
     const rubberRingMat = new THREE.MeshStandardMaterial({
       color: 0x6f6c62,
@@ -2126,6 +2303,23 @@
     addRubberBand("Link5", "y", [0, 0.0475, 0], 0.0423, 0.009);
     addSilverBand("Link6", "z", [0, 0, -0.0104], 0.0417, 0.0042);
     addRubberBand("Link6", "z", [0, 0, -0.0160], 0.0414, 0.0064);
+    // Link6 外圈長三角由法蘭底一直連到白色外殼，單靠分面蓋不住法蘭側邊。
+    const flangeLipMat = new THREE.MeshStandardMaterial({
+      color: 0x8f979e,
+      metalness: 0.55,
+      roughness: 0.32,
+      side: THREE.DoubleSide,
+    });
+    const flangeLip = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0422, 0.0422, 0.004, 72, 1, true),
+      flangeLipMat
+    );
+    flangeLip.rotation.x = Math.PI / 2;
+    flangeLip.position.set(0, 0, -0.042);
+    flangeLip.castShadow = true;
+    flangeLip.receiveShadow = true;
+    linkGroups.Link6.add(flangeLip);
+    armMeshes.Link6FlangeLip = flangeLip;
     showJointStl = (index) => {
       const name = JOINTS[index].child;
       const mesh = armMeshes[name];
@@ -2138,6 +2332,11 @@
         armMeshes.Link6Flange.material.metalness = 0.02;
         armMeshes.Link6Flange.material.roughness = 0.82;
       }
+      if (name === "Link6" && armMeshes.Link6FlangeLip) {
+        armMeshes.Link6FlangeLip.material.color.setHex(0x9a9a9a);
+        armMeshes.Link6FlangeLip.material.metalness = 0.02;
+        armMeshes.Link6FlangeLip.material.roughness = 0.82;
+      }
     };
     hideJointStl = (index) => {
       if (jointHeld[index]) return;
@@ -2149,9 +2348,14 @@
       mesh.material.metalness = spec.metalness;
       mesh.material.roughness = spec.roughness;
       if (name === "Link6" && armMeshes.Link6Flange) {
-        armMeshes.Link6Flange.material.color.setHex(0xe4e7ea);
-        armMeshes.Link6Flange.material.metalness = 0.78;
-        armMeshes.Link6Flange.material.roughness = 0.26;
+        armMeshes.Link6Flange.material.color.setHex(0xb7b5af);
+        armMeshes.Link6Flange.material.metalness = 0.7;
+        armMeshes.Link6Flange.material.roughness = 0.3;
+      }
+      if (name === "Link6" && armMeshes.Link6FlangeLip) {
+        armMeshes.Link6FlangeLip.material.color.setHex(0x8f979e);
+        armMeshes.Link6FlangeLip.material.metalness = 0.55;
+        armMeshes.Link6FlangeLip.material.roughness = 0.32;
       }
     };
 
@@ -2399,7 +2603,7 @@
         const cap = new THREE.Mesh(new THREE.CircleGeometry(0.0055, 28), buttonMat);
         cap.position.z = 0.00035;
         group.add(ring, cap);
-        faceOutward(group, angle, 0.0417, -0.0224);
+        faceOutward(group, angle, 0.0417, -0.0328);
         linkGroups.Link6.add(group);
       }
       function addWristLabel(text, angle, width) {
@@ -2420,10 +2624,10 @@
           new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide })
         );
         const normal = new THREE.Vector3(Math.cos(angle), Math.sin(angle), 0);
-        const xAxis = new THREE.Vector3(-normal.y, normal.x, 0);
-        const yAxis = new THREE.Vector3(0, 0, 1);
+        const xAxis = new THREE.Vector3(normal.y, -normal.x, 0);
+        const yAxis = new THREE.Vector3(0, 0, -1);
         label.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xAxis, yAxis, normal));
-        label.position.set(normal.x * 0.0419, normal.y * 0.0419, -0.0328);
+        label.position.set(normal.x * 0.0419, normal.y * 0.0419, -0.0224);
         linkGroups.Link6.add(label);
       }
       addWristButton(0.52);
@@ -2489,9 +2693,78 @@
     fitRawCamera();
 
     const clock = new THREE.Clock();
+    let flowAnim = null;
+    window.flowMotionBusy = false;
+    window.flowMotionPaused = false;
+    window.startFlowMotion = function (target, speed, onDone) {
+      if (!Array.isArray(target) || target.length < 6) return;
+      demoOn = false;
+      var flowPick = document.getElementById("flowPick");
+      if (flowPick && flowPick.value === "standard-demo") flowPick.value = "";
+      stopJog();
+      var rate = Number(speed);
+      if (!isFinite(rate) || rate <= 0) rate = 5;
+      var from = angles.slice();
+      var maxDelta = 0;
+      for (var i = 0; i < 6; i++) {
+        maxDelta = Math.max(maxDelta, Math.abs(Number(target[i]) - from[i]));
+      }
+      flowAnim = {
+        from: from,
+        to: target.slice(0, 6).map(Number),
+        elapsed: 0,
+        duration: maxDelta / rate,
+        onDone: onDone
+      };
+      window.flowMotionBusy = true;
+      window.flowMotionPaused = false;
+    };
+    window.pauseFlowMotion = function () {
+      if (!flowAnim || window.flowMotionPaused) return false;
+      window.flowMotionPaused = true;
+      return true;
+    };
+    window.resumeFlowMotion = function () {
+      if (!flowAnim || !window.flowMotionPaused) return false;
+      window.flowMotionPaused = false;
+      return true;
+    };
+    window.stopFlowMotion = function () {
+      var done = flowAnim ? flowAnim.onDone : null;
+      flowAnim = null;
+      window.flowMotionPaused = false;
+      window.flowMotionBusy = false;
+      rememberDemoAnglesIfNeeded();
+      if (done) done(false);
+      return true;
+    };
     function frame() {
       const dt = Math.min(clock.getDelta(), 0.05);
       jogAngles(dt);
+      if (flowAnim && !window.flowMotionPaused) {
+        flowAnim.elapsed += dt;
+        const u = flowAnim.duration <= 0 ? 1 : Math.min(1, flowAnim.elapsed / flowAnim.duration);
+        const next = flowAnim.from.map((value, index) => value + (flowAnim.to[index] - value) * u);
+        if (!acceptAngles(next)) {
+          const done = flowAnim.onDone;
+          flowAnim = null;
+          window.flowMotionBusy = false;
+          window.flowMotionPaused = false;
+          if (done) done(false);
+        } else {
+          for (let i = 0; i < 6; i++) {
+            if (Math.abs(angles[i] - flowAnim.from[i]) > 0.02) touchJoint(i);
+          }
+          if (u >= 1) {
+            const done = flowAnim.onDone;
+            flowAnim = null;
+            window.flowMotionBusy = false;
+            window.flowMotionPaused = false;
+            rememberDemoAnglesIfNeeded();
+            if (done) done(true);
+          }
+        }
+      }
       if (demoOn) {
         const speed = Number(demoSpeedInput.value);
         demoProgress += dt / (DEMO_BASE_SECONDS / speed);
@@ -2503,7 +2776,7 @@
         const next = previous.map((_, i) => from[i] + (to[i] - from[i]) * s);
         if (!acceptAngles(next)) {
           demoOn = false;
-          document.getElementById("demo").checked = false;
+          clearFlowPickSelection();
         } else {
           for (let i = 0; i < 6; i++) {
             if (Math.abs(angles[i] - previous[i]) > 0.02) touchJoint(i);
@@ -2561,9 +2834,30 @@
     window.jogHoldSettingSecNow = function () { return jogHoldSettingSec; };
     window.measurePose = measurePose;
   </script>
-  <script src="arm_pick_logic.js"></script>
-  <script src="cab_error_logic.js"></script>
-  <script src="link_check_logic.js"></script>
+  <div id="flowDialog" hidden>
+    <div class="flow-dialog-card">
+      <label for="flowNameInput"><span>流程名稱</span><input id="flowNameInput" type="text" maxlength="40" /></label>
+      <p id="flowNameError" hidden></p>
+      <p id="flowSaveError" hidden></p>
+      <div class="flow-dialog-actions">
+        <button type="button" id="flowSaveBtn" title="儲存" aria-label="儲存">✓</button>
+        <button type="button" id="flowCancelBtn" title="取消" aria-label="取消">✕</button>
+      </div>
+    </div>
+  </div>
+  <div id="flowConfirm" hidden>
+    <div class="flow-dialog-card">
+      <p id="flowConfirmBody"></p>
+      <div class="flow-dialog-actions">
+        <button type="button" id="flowConfirmOk" title="確認" aria-label="確認">確認</button>
+        <button type="button" id="flowConfirmCancel" title="取消" aria-label="取消">取消</button>
+      </div>
+    </div>
+  </div>
+  <script src="arm_pick_logic.js?v=link-check-state"></script>
+  <script src="cab_error_logic.js?v=link-check-state"></script>
+  <script src="link_check_logic.js?v=link-check-state"></script>
+  <script src="flow_logic.js?v=flow-v1"></script>
   <script>
     const deviceBridge = "http://127.0.0.1:8766";
     const deviceStatus = document.getElementById("deviceStatus");
@@ -2600,6 +2894,9 @@
     let armPickRecords = [];
     let deviceBusy = false;
     let linkCheckBusy = false;
+    let linkCheckLiveEnable = false;
+    let linkCheckLiveEnableKnown = false;
+    let linkCheckUnknownHold = false;
     // 網絡新流程專用（不共用 deviceBusy／不進入舊 Wi‑Fi 分支）
     let flowNetworkActive = false;
     let flowNetworkBusy = false;
@@ -2638,24 +2935,19 @@
       return String(armPick.value || "") === "demo";
     }
     function jointPanelLockedNow() {
+      if (isArmPickDemoNow()) return false;
       if (window.CabErrorLogic && window.CabErrorLogic.jointPanelLocked) {
         return window.CabErrorLogic.jointPanelLocked({
-          demoSelected: isArmPickDemoNow(),
-          linked: deviceLinked,
-          enabled: deviceEnabled,
-          fault: deviceFault
+          demoSelected: false,
+          enabled: linkCheckLiveEnableKnown && linkCheckLiveEnable
         });
       }
-      if (isArmPickDemoNow()) return false;
-      if (!deviceLinked) return false;
-      if (deviceFault) return true;
-      return !deviceEnabled;
+      return !(linkCheckLiveEnableKnown && linkCheckLiveEnable);
     }
     function applyArmPickViewAngles() {
       stopJog();
       demoOn = false;
-      var demoCheckbox = document.getElementById("demo");
-      if (demoCheckbox) demoCheckbox.checked = false;
+      if (window.clearFlowPickSelection) window.clearFlowPickSelection();
       if (isArmPickDemoNow()) {
         angles.splice(0, angles.length, ...demoAngles);
       } else if (robotAngles && robotAngles.length >= 6) {
@@ -2745,7 +3037,7 @@
     window.jointPanelLockedNow = jointPanelLockedNow;
     window.isArmPickDemoNow = isArmPickDemoNow;
     window.cabErrorAcknowledgedNow = () => cabErrorAcknowledged;
-    // 實體 item：J1／J4／J5／J6 送 /api/jog、/api/stop。J2／J3 不送。
+    // 實體 item：J1–J6 送 /api/jog、/api/stop。
     window.deviceHold = function (joint, direction) {
       if (!liveJogJointAllowed(joint)) return;
       if (direction !== 1 && direction !== -1) return;
@@ -2937,19 +3229,17 @@
         if (window.CabErrorLogic && window.CabErrorLogic.jointPanelNote) {
           note = window.CabErrorLogic.jointPanelNote({
             demoSelected: demoSelected,
-            linked: deviceLinked,
-            enabled: deviceEnabled,
-            fault: deviceFault
+            enabled: linkCheckLiveEnableKnown && linkCheckLiveEnable
           });
-        } else if (!demoSelected && deviceLinked) {
-          if (deviceFault) note = "故障中，點動已鎖定";
-          else if (!deviceEnabled) note = "請先使能";
-          else note = ""; // 已使能：J5／J6 可點動
+        } else if (!demoSelected) {
+          if (!(linkCheckLiveEnableKnown && linkCheckLiveEnable)) note = "請先使能";
+          else note = "";
         }
         jointReadOnlyNote.textContent = note;
         jointReadOnlyNote.hidden = !note;
       }
-      if (typeof paintJointEnds === "function") paintJointEnds();
+      if (window.resetJointIconLocks) window.resetJointIconLocks();
+      else if (typeof paintJointEnds === "function") paintJointEnds();
     }
     let lastDeviceState = null;
     function paintPowerEnableIcons(state) {
@@ -3965,11 +4255,14 @@
           var code = state && state.errorCode != null ? String(state.errorCode) : "";
           var ok = code === "0" && !(state && state.fault);
           if (ok) {
+            linkCheckLiveEnableKnown = true;
+            linkCheckLiveEnable = action !== "off";
             paintDevice(state || {});
             flowEnableClearUi();
             flowShowMessage("success", action === "off" ? "已取消使能" : "已使能");
             setArmPickStepMessage(action === "off" ? ARM_PICK_MSG_POWERED : ARM_PICK_MSG_ENABLED);
             setEnableBrakeWarn(action === "off");
+            applyJointReadOnly();
             return;
           }
           var keep = Object.assign({}, state || lastDeviceState || {});
@@ -4170,12 +4463,20 @@
       }
       if (linkCheckStatus) {
         if (linkCheckBusy) {
+          linkCheckUnknownHold = false;
           linkCheckStatus.hidden = false;
           linkCheckStatus.textContent = LINK_CHECK_BUSY_TEXT;
+        } else if (linkCheckUnknownHold) {
+          linkCheckStatus.hidden = false;
+          linkCheckStatus.textContent = (window.LinkCheckLogic && window.LinkCheckLogic.LINK_CHECK_UNKNOWN_TEXT) || "未知";
         } else {
           linkCheckStatus.hidden = true;
         }
       }
+    }
+    function linkCheckMarkUnknown(on) {
+      linkCheckUnknownHold = Boolean(on);
+      if (!linkCheckBusy) setLinkCheckBusy(false);
     }
     // 檢查失敗／逾時：四 icon 全灰，不保留舊狀態。
     function clearLinkIconsToGray() {
@@ -4354,39 +4655,73 @@
       linkCheckPaintJudge(judge);
       if (judge && judge.cabinetError) linkCheckShowCabinetError(state);
     }
-    // 唯讀重查網絡／電控柜／上電／使能；不送上電、使能、點動、停止、清錯。
+    // 先讀檔、實查、比對、覆寫，之後才走 icon 流程。不送連接、上電、使能、點動、停止、清錯。
     function runLinkCheck() {
       if (linkCheckBusy) return;
       setLinkCheckBusy(true);
-      Promise.all([
-        fetchJsonWithTimeout(deviceBridge + "/api/wifi/current", LINK_CHECK_TIMEOUT_MS),
-        fetchJsonWithTimeout(deviceBridge + "/api/state", LINK_CHECK_TIMEOUT_MS)
-      ])
-        .then(function (results) {
-          var wifiBody = results[0];
-          var state = results[1] || {};
-          // 階段一：只判斷停在哪一步，不改左邊操作版面。
-          linkCheckApplyReadFlags(wifiBody, state);
-          applyJointReadOnly();
-          var judge = linkCheckJudgeFromReplies(wifiBody, state);
-          linkCheckPaintJudge(judge);
-          var errorTask = judge.cabinetError
-            ? linkCheckShowCabinetError(state)
-            : Promise.resolve();
-          return errorTask.then(function () {
-            // 階段二：只走停下那一步。
-            linkCheckRunStoppedStep(judge, state);
-            // 電控柜已連線且目前是 Default：新增左邊 item 並更新 jog。
-            linkCheckMaybeAddArmPick(wifiBody, state, judge);
+      linkCheckLiveEnableKnown = false;
+      linkCheckLiveEnable = false;
+      fetchJsonWithTimeout(deviceBridge + "/api/link-icon-state", LINK_CHECK_TIMEOUT_MS)
+        .then(function () {
+          // 檔案只當基準，這時不走 icon 流程。
+          return fetchJsonWithTimeout(deviceBridge + "/api/link-check", LINK_CHECK_TIMEOUT_MS);
+        })
+        .then(function (result) {
+          var live = (result && result.live) || {};
+          var saved = (result && result.saved) || {};
+          linkCheckLiveEnableKnown = Boolean(result && result.enableKnown);
+          linkCheckLiveEnable = Boolean(linkCheckLiveEnableKnown && result && result.enabled);
+          if (!result || result.unknown) {
+            linkCheckLiveEnableKnown = false;
+            linkCheckLiveEnable = false;
+            linkCheckApplyReadFlags(null, { connected: false });
+            applyJointReadOnly();
+            linkCheckPaintJudge(linkCheckJudgeFromReplies(null, null));
+            setEnableBrakeWarn(false);
+            linkCheckMarkUnknown(true);
             setLinkCheckBusy(false);
+            return null;
+          }
+          linkCheckMarkUnknown(false);
+          if (result.identityChanged) {
+            flowShowMessage("info", result.message || "網絡名稱或電控柜 IP 與上次不同，已以實查覆寫");
+          }
+          return fetchJsonWithTimeout(deviceBridge + "/api/state", LINK_CHECK_TIMEOUT_MS).then(function (state) {
+            var wifiBody = {
+              ok: true,
+              connected: Boolean(saved.network),
+              name: saved.wifi_name || live.wifi_name || "",
+              cab_ip: saved.cabinet_ip || live.cabinet_ip || ""
+            };
+            var viewState = Object.assign({}, state || {}, {
+              connected: Boolean(saved.cabinet),
+              powered: saved.power ? 1 : 0,
+              enabled: saved.enable ? 1 : 0
+            });
+            // 比對覆寫完成後，才走四個 icon 流程。電控柜仍只在長連線後才亮。
+            linkCheckApplyReadFlags(wifiBody, viewState);
+            applyJointReadOnly();
+            var judge = linkCheckJudgeFromReplies(wifiBody, viewState);
+            linkCheckPaintJudge(judge);
+            var errorTask = judge.cabinetError
+              ? linkCheckShowCabinetError(viewState)
+              : Promise.resolve();
+            return errorTask.then(function () {
+              linkCheckRunStoppedStep(judge, viewState);
+              linkCheckMaybeAddArmPick(wifiBody, viewState, judge);
+              setLinkCheckBusy(false);
+            });
           });
         })
         .catch(function () {
+          linkCheckLiveEnableKnown = false;
+          linkCheckLiveEnable = false;
           var judge = linkCheckJudgeFromReplies(null, null);
           linkCheckApplyReadFlags(null, { connected: false });
           applyJointReadOnly();
           linkCheckPaintJudge(judge);
           setEnableBrakeWarn(false);
+          linkCheckMarkUnknown(true);
           setLinkCheckBusy(false);
         });
     }
@@ -4398,6 +4733,387 @@
     applyJointReadOnly();
     paintArmPickMessage();
     runLinkCheck();
+
+    const flowLogic = window.FlowLogic;
+    const flowAddBtn = document.getElementById("flowAddBtn");
+    const flowPreviewBtn = document.getElementById("flowPreviewBtn");
+    const flowRunBtn = document.getElementById("flowRunBtn");
+    const flowPauseBtn = document.getElementById("flowPauseBtn");
+    const flowStopBtn = document.getElementById("flowStopBtn");
+    const flowPickSelect = document.getElementById("flowPick");
+    const flowSpeedInput = document.getElementById("flowSpeed");
+    const flowSpeedDown = document.getElementById("flowSpeedDown");
+    const flowSpeedUp = document.getElementById("flowSpeedUp");
+    const flowNote = document.getElementById("flowNote");
+    const flowDialog = document.getElementById("flowDialog");
+    const flowNameInput = document.getElementById("flowNameInput");
+    const flowNameError = document.getElementById("flowNameError");
+    const flowSaveError = document.getElementById("flowSaveError");
+    const flowConfirm = document.getElementById("flowConfirm");
+    const flowConfirmBody = document.getElementById("flowConfirmBody");
+    let savedFlows = [];
+    let flowExecSpeed = flowLogic ? flowLogic.FLOW_SPEED_DEFAULT : 5;
+    let flowFollowTimer = 0;
+    let flowMotionLocal = false;
+    let flowStopBusy = false;
+
+    function showFlowNote(text) {
+      if (!flowNote) return;
+      flowNote.hidden = !text;
+      flowNote.textContent = text || "";
+    }
+    function paintFlowSpeed() {
+      var buttons = flowLogic.flowSpeedButtons(flowExecSpeed);
+      flowExecSpeed = buttons.speed;
+      flowSpeedInput.value = String(flowExecSpeed);
+      flowSpeedDown.disabled = buttons.downDisabled || Boolean(window.flowMotionBusy);
+      flowSpeedUp.disabled = buttons.upDisabled || Boolean(window.flowMotionBusy);
+    }
+    function selectedSavedFlow() {
+      var name = flowPickSelect ? flowPickSelect.value : "";
+      if (!name || name === "standard-demo") return null;
+      for (var i = 0; i < savedFlows.length; i++) {
+        if (savedFlows[i].name === name) return savedFlows[i];
+      }
+      return null;
+    }
+    function flowMotionActive() {
+      return Boolean(window.flowMotionBusy) || Boolean(window.flowMotionPaused);
+    }
+    function paintFlowTransport() {
+      var active = flowMotionActive();
+      if (flowPauseBtn) {
+        flowPauseBtn.hidden = !active;
+        var pauseView = flowLogic.flowPauseControl(Boolean(window.flowMotionPaused));
+        flowPauseBtn.title = pauseView.title;
+        flowPauseBtn.setAttribute("aria-label", pauseView.title);
+        flowPauseBtn.textContent = pauseView.label;
+        flowPauseBtn.disabled = !active || flowStopBusy;
+      }
+      if (flowStopBtn) {
+        flowStopBtn.hidden = !active;
+        flowStopBtn.disabled = !active || flowStopBusy;
+      }
+    }
+    function paintFlowActions() {
+      var disabled = !flowLogic || flowLogic.flowActionsDisabled(flowPickSelect.value) || flowMotionActive() || !selectedSavedFlow();
+      flowPreviewBtn.disabled = disabled;
+      flowRunBtn.disabled = disabled;
+      paintFlowSpeed();
+      paintFlowTransport();
+    }
+    window.paintFlowActions = paintFlowActions;
+    function renderSavedFlows(selectName) {
+      var keep = selectName || flowPickSelect.value;
+      Array.prototype.slice.call(flowPickSelect.options).forEach(function (option) {
+        if (option.value && option.value !== "standard-demo") option.remove();
+      });
+      savedFlows.forEach(function (flow) {
+        var option = document.createElement("option");
+        option.value = flow.name;
+        option.textContent = flow.name;
+        flowPickSelect.appendChild(option);
+      });
+      if (keep && Array.prototype.some.call(flowPickSelect.options, function (option) { return option.value === keep; })) {
+        flowPickSelect.value = keep;
+      }
+      paintFlowActions();
+    }
+    function loadSavedFlows(selectName) {
+      return fetch(deviceBridge + "/api/flows")
+        .then(function (response) { return response.json(); })
+        .then(function (body) {
+          savedFlows = (body && Array.isArray(body.flows)) ? body.flows : [];
+          renderSavedFlows(selectName);
+        })
+        .catch(function () {
+          savedFlows = [];
+          renderSavedFlows("");
+        });
+    }
+    function currentScreenJoints() {
+      var source = window.angles || [];
+      return flowLogic.screenJointReadings(source);
+    }
+    function openFlowDialog() {
+      flowNameInput.value = "";
+      flowNameError.hidden = true;
+      flowSaveError.hidden = true;
+      flowDialog.hidden = false;
+      flowNameInput.focus();
+    }
+    function closeFlowDialog() {
+      flowDialog.hidden = true;
+    }
+    function saveCurrentFlow() {
+      var name = flowLogic.normalizeFlowName(flowNameInput.value);
+      flowNameInput.value = name;
+      var error = flowLogic.flowNameError(name, savedFlows.map(function (flow) { return flow.name; }));
+      if (error) {
+        flowNameError.hidden = false;
+        flowNameError.textContent = error;
+        flowSaveError.hidden = true;
+        flowNameInput.focus();
+        return;
+      }
+      flowNameError.hidden = true;
+      var realMode = !(window.isArmPickDemoNow && window.isArmPickDemoNow());
+      var ready = Promise.resolve(null);
+      if (realMode) {
+        ready = fetch(deviceBridge + "/api/state").then(function (response) { return response.json(); });
+      }
+      ready.then(function (state) {
+        if (realMode && !(state && state.connected)) {
+          flowSaveError.hidden = false;
+          flowSaveError.textContent = "尚未連接電控柜";
+          return null;
+        }
+        return fetch(deviceBridge + "/api/flows", {
+          method: "POST",
+          headers: { "Content-Type": "text/plain" },
+          body: JSON.stringify({ name: name, joints: currentScreenJoints(), realMode: realMode })
+        }).then(function (response) { return response.json().then(function (body) { return { ok: response.ok, body: body }; }); });
+      }).then(function (pack) {
+        if (!pack) return;
+        if (!pack.body || !pack.body.ok) {
+          var message = (pack.body && pack.body.message) || "儲存失敗";
+          if (message === "流程名稱不能重覆") {
+            flowNameError.hidden = false;
+            flowNameError.textContent = message;
+            flowNameInput.focus();
+            return;
+          }
+          flowSaveError.hidden = false;
+          flowSaveError.textContent = message;
+          return;
+        }
+        closeFlowDialog();
+        savedFlows = pack.body.flows || savedFlows;
+        renderSavedFlows(name);
+        showFlowNote("");
+      }).catch(function () {
+        flowSaveError.hidden = false;
+        flowSaveError.textContent = "儲存失敗";
+      });
+    }
+    function flowTargetLimitReason(joints) {
+      var inputs = document.querySelectorAll("#sliders input[type=range]");
+      for (var i = 0; i < 6; i++) {
+        var input = inputs[i];
+        if (!input) continue;
+        var low = Number(input.dataset.limitMin);
+        var high = Number(input.dataset.limitMax);
+        var deg = Number(joints[i]);
+        if (deg < low - 0.05 || deg > high + 0.05) return "目標角度超出關節限位";
+      }
+      return "";
+    }
+    function previewSelectedFlow() {
+      var flow = selectedSavedFlow();
+      if (!flow || window.flowMotionBusy) return;
+      var limitReason = flowTargetLimitReason(flow.joints);
+      if (limitReason) {
+        showFlowNote(limitReason);
+        return;
+      }
+      showFlowNote("");
+      window.flowMotionBusy = true;
+      window.flowMotionPaused = false;
+      flowMotionLocal = true;
+      paintFlowActions();
+      window.startFlowMotion(flow.joints, flowExecSpeed, function () {
+        window.flowMotionBusy = false;
+        window.flowMotionPaused = false;
+        flowMotionLocal = false;
+        paintFlowActions();
+      });
+    }
+    function finishFlowMotion() {
+      if (flowFollowTimer) {
+        clearTimeout(flowFollowTimer);
+        flowFollowTimer = 0;
+      }
+      window.flowMotionBusy = false;
+      window.flowMotionPaused = false;
+      flowMotionLocal = false;
+      flowStopBusy = false;
+      paintFlowActions();
+    }
+    function followRealFlow(seconds) {
+      var until = Date.now() + Math.max(1000, seconds * 1000 + 800);
+      function tick() {
+        fetch(deviceBridge + "/api/state")
+          .then(function (response) { return response.json(); })
+          .then(function (state) { if (state) paintDevice(state); })
+          .catch(function () {});
+        if (window.flowMotionPaused) {
+          flowFollowTimer = setTimeout(tick, 200);
+          return;
+        }
+        if (Date.now() < until) flowFollowTimer = setTimeout(tick, 200);
+        else finishFlowMotion();
+      }
+      tick();
+    }
+    function sendRealFlow(flow) {
+      window.flowMotionBusy = true;
+      window.flowMotionPaused = false;
+      flowMotionLocal = false;
+      paintFlowActions();
+      fetch(deviceBridge + "/api/flow/execute", {
+        method: "POST",
+        headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify({ name: flow.name, speed: flowExecSpeed })
+      })
+        .then(function (response) { return response.json(); })
+        .then(function (body) {
+          if (!body || !body.ok) {
+            showFlowNote((body && body.message) || "未收到回應");
+            finishFlowMotion();
+            return;
+          }
+          showFlowNote("已送出");
+          var from = (body.joints && body.joints.length >= 6) ? body.joints : currentScreenJoints();
+          followRealFlow(flowLogic.flowPreviewSeconds(from, flow.joints, flowExecSpeed));
+        })
+        .catch(function () {
+          showFlowNote("未收到回應");
+          finishFlowMotion();
+        });
+    }
+    function realFlowBlockReason(state) {
+      if (!state || !state.connected) return "尚未連接電控柜";
+      if (!(linkCheckLiveEnableKnown && linkCheckLiveEnable)) return "尚未使能";
+      if (!state.jointsValid) return "角度讀數無效";
+      return "";
+    }
+    function runSelectedFlow() {
+      var flow = selectedSavedFlow();
+      if (!flow || window.flowMotionBusy) return;
+      showFlowNote("");
+      var limitReason = flowTargetLimitReason(flow.joints);
+      if (limitReason) {
+        showFlowNote(limitReason);
+        return;
+      }
+      if (window.isArmPickDemoNow && window.isArmPickDemoNow()) {
+        window.flowMotionBusy = true;
+        window.flowMotionPaused = false;
+        flowMotionLocal = true;
+        paintFlowActions();
+        window.startFlowMotion(flow.joints, flowExecSpeed, function () {
+          window.flowMotionBusy = false;
+          window.flowMotionPaused = false;
+          flowMotionLocal = false;
+          paintFlowActions();
+        });
+        return;
+      }
+      fetch(deviceBridge + "/api/state")
+        .then(function (response) { return response.json(); })
+        .then(function (state) {
+          var reason = realFlowBlockReason(state);
+          if (!reason) reason = flowTargetLimitReason(flow.joints);
+          if (reason) {
+            showFlowNote(reason);
+            return;
+          }
+          var current = (state.joints || []).map(function (value) { return Number(value).toFixed(1); }).join(", ");
+          var target = flow.joints.map(function (value) { return Number(value).toFixed(1); }).join(", ");
+          flowConfirmBody.textContent =
+            "流程名稱：" + flow.name + "\n" +
+            "目標六軸角度：" + target + "\n" +
+            "目前六軸角度：" + current + "\n" +
+            "執行速度：" + flowExecSpeed + " °/s\n" +
+            "accel：30\n" +
+            "實機將會移動";
+          flowConfirm.hidden = false;
+          flowConfirm.dataset.flowName = flow.name;
+        })
+        .catch(function () {
+          showFlowNote("角度讀數無效");
+        });
+    }
+    if (flowAddBtn) flowAddBtn.addEventListener("click", openFlowDialog);
+    function toggleFlowPause() {
+      if (!flowMotionActive() || flowStopBusy) return;
+      if (!flowMotionLocal) {
+        showFlowNote("實機暫停指令尚未提供");
+        return;
+      }
+      if (window.flowMotionPaused) {
+        if (window.resumeFlowMotion) window.resumeFlowMotion();
+      } else if (window.pauseFlowMotion) {
+        window.pauseFlowMotion();
+      }
+      paintFlowActions();
+    }
+    function stopActiveFlow() {
+      if (!flowMotionActive() || flowStopBusy) return;
+      if (flowMotionLocal) {
+        if (window.stopFlowMotion) window.stopFlowMotion();
+        finishFlowMotion();
+        showFlowNote("");
+        return;
+      }
+      flowStopBusy = true;
+      paintFlowActions();
+      fetch(deviceBridge + "/api/flow/stop", {
+        method: "POST",
+        headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify({})
+      })
+        .then(function (response) { return response.json(); })
+        .then(function (body) {
+          if (!body || !body.ok) {
+            flowStopBusy = false;
+            showFlowNote((body && body.message) || "未收到回應");
+            paintFlowActions();
+            return;
+          }
+          if (body.joints) paintDevice(body);
+          showFlowNote("已送出停止");
+          finishFlowMotion();
+        })
+        .catch(function () {
+          flowStopBusy = false;
+          showFlowNote("未收到回應");
+          paintFlowActions();
+        });
+    }
+    if (flowPreviewBtn) flowPreviewBtn.addEventListener("click", previewSelectedFlow);
+    if (flowRunBtn) flowRunBtn.addEventListener("click", runSelectedFlow);
+    if (flowPauseBtn) flowPauseBtn.addEventListener("click", toggleFlowPause);
+    if (flowStopBtn) flowStopBtn.addEventListener("click", stopActiveFlow);
+    if (flowPickSelect) flowPickSelect.addEventListener("change", function () {
+      showFlowNote("");
+      paintFlowActions();
+    });
+    if (flowSpeedDown) flowSpeedDown.addEventListener("click", function () {
+      if (window.flowMotionBusy) return;
+      flowExecSpeed = flowLogic.clampFlowSpeed(flowExecSpeed - 1);
+      paintFlowSpeed();
+    });
+    if (flowSpeedUp) flowSpeedUp.addEventListener("click", function () {
+      if (window.flowMotionBusy) return;
+      flowExecSpeed = flowLogic.clampFlowSpeed(flowExecSpeed + 1);
+      paintFlowSpeed();
+    });
+    document.getElementById("flowSaveBtn").addEventListener("click", saveCurrentFlow);
+    document.getElementById("flowCancelBtn").addEventListener("click", closeFlowDialog);
+    document.getElementById("flowConfirmCancel").addEventListener("click", function () {
+      flowConfirm.hidden = true;
+    });
+    document.getElementById("flowConfirmOk").addEventListener("click", function () {
+      var name = flowConfirm.dataset.flowName;
+      flowConfirm.hidden = true;
+      var flow = null;
+      savedFlows.forEach(function (item) { if (item.name === name) flow = item; });
+      if (flow) sendRealFlow(flow);
+    });
+    paintFlowSpeed();
+    paintFlowActions();
+    loadSavedFlows("");
   </script>
 </body>
 </html>

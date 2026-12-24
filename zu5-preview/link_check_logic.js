@@ -2,8 +2,15 @@
 (function (root) {
   var LINK_CHECK_TITLE = "檢查連線";
   var LINK_CHECK_BUSY_TEXT = "連線檢查中 .....";
-  var LINK_CHECK_TIMEOUT_MS = 5000;
-  var LINK_CHECK_READONLY_PATHS = ["/api/wifi/current", "/api/state", "/api/cab-error/refresh"];
+  var LINK_CHECK_TIMEOUT_MS = 12000;
+  var LINK_CHECK_UNKNOWN_TEXT = "未知";
+  var LINK_CHECK_READONLY_PATHS = [
+    "/api/wifi/current",
+    "/api/state",
+    "/api/cab-error/refresh",
+    "/api/link-icon-state",
+    "/api/link-check"
+  ];
 
   function isReadOnlyCheckPath(path) {
     var p = String(path || "").split("?")[0];
@@ -104,10 +111,34 @@
     return Boolean(o.networkOk) && Boolean(o.cabinetConnected) && Boolean(o.demoSelected);
   }
 
+  function flagsDiffer(baseline, saved) {
+    var a = baseline || {};
+    var b = saved || {};
+    return ["network", "cabinet", "power", "enable"].some(function (key) {
+      return Boolean(a[key]) !== Boolean(b[key]);
+    });
+  }
+
+  function identityDiffer(baseline, live) {
+    var a = baseline || {};
+    var b = live || {};
+    if (a.wifi_name && b.wifi_name && String(a.wifi_name) !== String(b.wifi_name)) return true;
+    if (a.cabinet_ip && b.cabinet_ip && String(a.cabinet_ip) !== String(b.cabinet_ip)) return true;
+    return false;
+  }
+
+  // 真機關節：只看已使能。讀不到或未使能都鎖。Demo 不走這條。
+  function realJointsUnlocked(opts) {
+    var o = opts || {};
+    if (o.demoSelected) return true;
+    return Boolean(o.enableKnown) && isOnFlag(o.enabled);
+  }
+
   var api = {
     LINK_CHECK_TITLE: LINK_CHECK_TITLE,
     LINK_CHECK_BUSY_TEXT: LINK_CHECK_BUSY_TEXT,
     LINK_CHECK_TIMEOUT_MS: LINK_CHECK_TIMEOUT_MS,
+    LINK_CHECK_UNKNOWN_TEXT: LINK_CHECK_UNKNOWN_TEXT,
     LINK_CHECK_READONLY_PATHS: LINK_CHECK_READONLY_PATHS,
     LINK_CHECK_STEPS: LINK_CHECK_STEPS,
     isReadOnlyCheckPath: isReadOnlyCheckPath,
@@ -116,7 +147,10 @@
     busyStatusVisible: busyStatusVisible,
     buttonDisabledWhileBusy: buttonDisabledWhileBusy,
     judgeLinkCheck: judgeLinkCheck,
-    shouldAddArmPickItem: shouldAddArmPickItem
+    shouldAddArmPickItem: shouldAddArmPickItem,
+    flagsDiffer: flagsDiffer,
+    identityDiffer: identityDiffer,
+    realJointsUnlocked: realJointsUnlocked
   };
 
   if (typeof module !== "undefined" && module.exports) {

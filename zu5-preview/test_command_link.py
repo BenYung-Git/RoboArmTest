@@ -62,9 +62,9 @@ class CommandLinkTests(unittest.TestCase):
     def tearDown(self):
         db.ROBOT = self.old
 
-    def test_j1_and_j4_jog_use_min_speed_on_command_socket(self):
+    def test_j1_to_j4_jog_use_min_speed_on_command_socket(self):
         self.robot.joints = [0, 0, 0, 0, 0, 0]
-        for joint in (0, 3):
+        for joint in (0, 1, 2, 3):
             self.main.sent = []
             self.main.replies = [_reply("jog")]
             state, code = self.robot.api_jog(joint, 1)
@@ -121,13 +121,19 @@ class CommandLinkTests(unittest.TestCase):
         self.assertEqual(state.get("joints"), [1, 2, 3, 4, 5, 6])
         self.assertIs(self.robot.command, self.main)
 
-    def test_j2_j3_jog_rejected_without_send(self):
+    def test_j2_j3_jog_sends_on_command_socket(self):
+        self.robot.joints = [0, 0, 0, 0, 0, 0]
         for joint in (1, 2):
             self.main.sent = []
+            self.main.replies = [_reply("jog")]
             state, code = self.robot.api_jog(joint, -1)
-            self.assertEqual(code, 403, joint)
-            self.assertEqual(state.get("message"), "J2/J3 已鎖定")
-            self.assertEqual(self.main.sent, [])
+            self.assertEqual(code, 200, joint)
+            payload = json.loads(self.main.sent[0].decode("utf-8"))
+            self.assertEqual(payload.get("cmdName"), "jog")
+            self.assertEqual(payload.get("jnum"), joint)
+            self.assertEqual(payload.get("jogvel"), -db.JOG_SPEED_MIN)
+            self.main.replies = [_reply("jog")]
+            self.robot.api_stop(joint)
 
     def test_jog_oserror_reconnects_and_retries_once(self):
         self.main.recv_error = OSError("reset")

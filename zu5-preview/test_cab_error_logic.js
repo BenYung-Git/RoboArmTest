@@ -357,16 +357,16 @@ function testNoControlCommandsInModule() {
 }
 
 function testJointPanelPhaseALock() {
-  // 未連電控柜：不鎖（本機 demo）
-  assert.strictEqual(logic.jointPanelLocked({ linked: false, enabled: 0, fault: false }), false);
+  // 真機未使能：鎖
+  assert.strictEqual(logic.jointPanelLocked({ linked: false, enabled: 0, fault: false }), true);
   // 未使能鎖定
   assert.strictEqual(logic.jointPanelLocked({ linked: true, enabled: 0, fault: false }), true);
-  // 使能解鎖（J5／J6 點動由軸白名單限制，不靠此鎖）
+  // 使能解鎖
   assert.strictEqual(logic.jointPanelLocked({ linked: true, enabled: 1, fault: false }), false);
   // 斷能重鎖
   assert.strictEqual(logic.jointPanelLocked({ linked: true, enabled: 0, fault: false }), true);
-  // fault 重鎖（即使已使能）
-  assert.strictEqual(logic.jointPanelLocked({ linked: true, enabled: 1, fault: true }), true);
+  // 這次故障不參與關節鎖
+  assert.strictEqual(logic.jointPanelLocked({ linked: true, enabled: 1, fault: true }), false);
   // 遺留旗標仍固定 false；實際 jog 不經此函式
   assert.strictEqual(logic.phaseAAllowDeviceMotion(), false);
   assert.strictEqual(logic.JOINT_PANEL_NOTE_PHASE_A, "點動尚未開放（階段 A）");
@@ -374,12 +374,12 @@ function testJointPanelPhaseALock() {
 }
 
 function testJointPanelNoteCopy() {
-  assert.strictEqual(logic.jointPanelNote({ linked: false, enabled: 0, fault: false }), "");
+  assert.strictEqual(logic.jointPanelNote({ linked: false, enabled: 0, fault: false }), "請先使能");
   assert.strictEqual(logic.jointPanelNote({ linked: true, enabled: 0, fault: false }), "請先使能");
-  // 已使能：可點動（J5／J6），不再顯示階段 A
+  // 已使能：可點動
   assert.strictEqual(logic.jointPanelNote({ linked: true, enabled: 1, fault: false }), "");
-  assert.strictEqual(logic.jointPanelNote({ linked: true, enabled: 1, fault: true }), "故障中，點動已鎖定");
-  assert.strictEqual(logic.jointPanelNote({ linked: true, enabled: 0, fault: true }), "故障中，點動已鎖定");
+  assert.strictEqual(logic.jointPanelNote({ linked: true, enabled: 1, fault: true }), "");
+  assert.strictEqual(logic.jointPanelNote({ linked: true, enabled: 0, fault: true }), "請先使能");
   assert.strictEqual(logic.JOINT_PANEL_NOTE_ENABLE_FIRST, "請先使能");
   assert.strictEqual(logic.JOINT_PANEL_NOTE_FAULT, "故障中，點動已鎖定");
   // Demo：不顯示提示
@@ -404,12 +404,16 @@ function testJointPanelDemoAlwaysUnlocked() {
 
 function testIndexHoldAllowsLiveJogJoints() {
   var src = require("fs").readFileSync(require("path").join(__dirname, "index.html"), "utf8");
-  // 真機：deviceHold／deviceRelease 僅 J1／J4／J5／J6 打 /api/jog、/api/stop
+  // 真機：deviceHold／deviceRelease 對 J1–J6 打 /api/jog、/api/stop
   assert.ok(src.indexOf('devicePost("/api/jog"') >= 0, "index must POST /api/jog for live jog joints");
   assert.ok(src.indexOf('devicePost("/api/stop"') >= 0, "index must POST /api/stop for live jog joints");
   assert.ok(src.indexOf("function liveJogJointAllowed(index)") >= 0, "live jog whitelist helper required");
-  assert.ok(src.indexOf("index === 0 || index === 3 || index === 4 || index === 5") >= 0, "live jog allows J1/J4/J5/J6");
+  assert.ok(src.indexOf("index === 0 || index === 1 || index === 2 || index === 3 || index === 4 || index === 5") >= 0, "live jog allows J1-J6");
   assert.ok(src.indexOf("if (!liveJogJointAllowed(joint)) return;") >= 0, "deviceHold/Release must use live jog whitelist");
+  assert.ok(src.indexOf("function jointIconsShouldLock()") >= 0, "joint lock follows demo / live enable rule");
+  assert.ok(src.indexOf("if (window.isArmPickDemoNow && window.isArmPickDemoNow()) return false;") >= 0, "demo joints stay unlocked");
+  assert.ok(src.indexOf("linkCheckLiveEnableKnown && linkCheckLiveEnable") >= 0, "real joints unlock only from this live enable");
+  assert.ok(src.indexOf("jointIconLocked[i] = !jointIconLocked[i]") < 0, "joint lock icons are not manual toggles");
 }
 
 function run() {

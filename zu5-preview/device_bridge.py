@@ -18,14 +18,17 @@ PORT = 8766
 COMMAND_PORT = 10001
 STATUS_PORT = 10000
 JOG_SPEED = 10
-# First unlock of J1/J4: lowest jog speed. J5/J6 keep JOG_SPEED.
+# First unlock of J1–J4: lowest jog speed. J5/J6 keep JOG_SPEED.
 JOG_SPEED_MIN = 1
-# Live jog: J1/J4/J5/J6. J2/J3 stay locked on the backend.
-JOG_ALLOWED_JOINTS = (0, 3, 4, 5)
-JOG_LOCKED_JOINTS = (1, 2)
+# Live jog: all six joints. J2/J3 unlocked after J1 and J4–J6 passed.
+JOG_ALLOWED_JOINTS = (0, 1, 2, 3, 4, 5)
 # Match index.html JOINTS lower/upper, converted to degrees.
 J1_MIN_DEG = -359.8
 J1_MAX_DEG = 359.8
+J2_MIN_DEG = -84.8
+J2_MAX_DEG = 264.7
+J3_MIN_DEG = -174.8
+J3_MAX_DEG = 174.8
 J4_MIN_DEG = -84.8
 J4_MAX_DEG = 264.7
 J5_MIN_DEG = -359.8
@@ -653,6 +656,7 @@ class RobotLink:
         self.error_code = ""
         self.error_msg = ""
         self.joints = [None] * 6
+        self.status_joints_ready = False
         self.powered = None
         self.enabled = None
         self.estop = None
@@ -671,10 +675,17 @@ class RobotLink:
         self._jog_watch_stop = threading.Event()
         self._jog_watch_thread = threading.Thread(target=self._jog_watch_loop, daemon=True)
         self._jog_watch_thread.start()
+        self._status_opening = False
+        self._status_watch_stop = threading.Event()
+        self._status_watch_thread = None
 
     def _joint_limits_deg(self, joint):
         if joint == 0:
             return J1_MIN_DEG, J1_MAX_DEG
+        if joint == 1:
+            return J2_MIN_DEG, J2_MAX_DEG
+        if joint == 2:
+            return J3_MIN_DEG, J3_MAX_DEG
         if joint == 3:
             return J4_MIN_DEG, J4_MAX_DEG
         if joint == 4:
@@ -684,7 +695,7 @@ class RobotLink:
         return None
 
     def _jog_speed_for(self, joint):
-        if joint in (0, 3):
+        if joint in (0, 1, 2, 3):
             return JOG_SPEED_MIN
         return JOG_SPEED
 
@@ -764,14 +775,9 @@ class RobotLink:
             state["message"] = "搖控參數不正確"
             state["fault"] = True
             return state, 400
-        if joint in JOG_LOCKED_JOINTS:
-            state = self.snapshot()
-            state["message"] = "J2/J3 已鎖定"
-            state["fault"] = True
-            return state, 403
         if joint not in JOG_ALLOWED_JOINTS or direction not in (-1, 1):
             state = self.snapshot()
-            state["message"] = "只允許 J1／J4／J5／J6 點動"
+            state["message"] = "只允許 J1／J2／J3／J4／J5／J6 點動"
             state["fault"] = True
             return state, 403
         with self.lock:
@@ -922,6 +928,7 @@ class RobotLink:
                 "read_only": True,
                 "power_read_only": False,
                 "joints": self.joints[:],
+                "jointsValid": self.joints_are_valid_locked(),
                 "powered": self.powered,
                 "enabled": self.enabled,
                 "estop": self.estop,
@@ -957,6 +964,7 @@ class RobotLink:
         self.command_needs_drain = False
         self.ip = ""
         self.joints = [None] * 6
+        self.status_joints_ready = False
         self.powered = None
         self.enabled = None
         self.estop = None
@@ -1042,24 +1050,85 @@ class RobotLink:
                 self.apply_cab_error_item(info)
         return self.snapshot()
 
+    def start_status_watch(self):
+        if self._status_watch_thread is not None:
+            return
+        self._status_watch_thread = threading.Thread(target=self._status_watch_loop, daemon=True)
+        self._status_watch_thread.start()
+
+    def _status_watch_loop(self):
+        while not self._status_watch_stop.wait(1.0):
+            self.ensure_status()
+
+    def ensure_status(self):
+        """Reopen the long 10000 socket while 10001 is still connected. Sends no command."""
+        with self.lock:
+            if self._status_opening or self.status is not None or self.command is None or not self.ip:
+                return
+            self._status_opening = True
+            ip = self.ip
+        try:
+            self.open_status(ip)
+        finally:
+            with self.lock:
+                self._status_opening = False
+
+    def refresh_status_joints(self, timeout=3.0):
+        """Wait for a live 10000 joint packet. Leftover self.joints alone stay invalid."""
+        with self.lock:
+            if self.joints_are_valid_locked():
+                return True
+            if self.command is None:
+                return False
+            need_open = self.status is None
+        if need_open:
+            self.ensure_status()
+        deadline = time.monotonic() + float(timeout)
+        while time.monotonic() < deadline:
+            with self.lock:
+                if self.joints_are_valid_locked():
+                    return True
+                if self.command is None:
+                    return False
+            time.sleep(0.05)
+        with self.lock:
+            return self.joints_are_valid_locked()
+
     def open_status(self, ip):
-        self.stop_status = threading.Event()
+        stop_event = threading.Event()
+        self.stop_status = stop_event
+        self.status_joints_ready = False
         try:
             status = socket.socket()
             status.settimeout(2)
             status.connect((ip, STATUS_PORT))
             status.settimeout(1)
-            self.status = status
         except OSError:
-            self.status = None
+            with self.lock:
+                if self.status is None:
+                    self.status_joints_ready = False
             return
-        threading.Thread(target=self.read_status, daemon=True).start()
-
-    def read_status(self):
-        buffer = b""
-        while not self.stop_status.is_set():
+        with self.lock:
+            if self.command is None or self.ip != ip:
+                try:
+                    status.close()
+                except OSError:
+                    pass
+                return
+            old = self.status
+            self.status = status
+        if old is not None and old is not status:
             try:
-                chunk = self.status.recv(65536)
+                old.close()
+            except OSError:
+                pass
+        threading.Thread(target=self.read_status, args=(status, stop_event), daemon=True).start()
+
+    def read_status(self, status, stop_event):
+        buffer = b""
+        while not stop_event.is_set():
+            try:
+                chunk = status.recv(65536)
             except socket.timeout:
                 continue
             except OSError:
@@ -1078,19 +1147,39 @@ class RobotLink:
                 except (UnicodeDecodeError, json.JSONDecodeError):
                     continue
                 self.apply_status(packet)
-        if self.status is not None and not self.stop_status.is_set():
-            with self.lock:
+        dropped = False
+        with self.lock:
+            if self.status is status and not stop_event.is_set():
                 try:
-                    self.status.close()
+                    status.close()
                 except OSError:
                     pass
                 self.status = None
+                self.status_joints_ready = False
+                dropped = self.command is not None
+        if dropped:
+            self.ensure_status()
+
+    def joints_are_valid_locked(self):
+        if self.status is None or not self.status_joints_ready:
+            return False
+        if not isinstance(self.joints, list) or len(self.joints) < 6:
+            return False
+        for value in self.joints[:6]:
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                return False
+            if number != number:
+                return False
+        return True
 
     def apply_status(self, packet):
         joints = packet.get("joint_actual_position") or packet.get("joint_position")
         with self.lock:
             if isinstance(joints, list) and len(joints) >= 6:
                 self.joints = [float(value) for value in joints[:6]]
+                self.status_joints_ready = True
             if "powered_on" in packet:
                 self.powered = packet.get("powered_on")
                 # 未上電時使能無意義；避免 status 漏帶 enabled 造成前端 successor 誤鎖電控柜。
@@ -1275,6 +1364,142 @@ class RobotLink:
         if joint in range(6):
             return self.send({"cmdName": "jog", "jog_mode": 0, "coord_map": 1, "jnum": joint})
         return self.send({"cmdName": "stop_program"})
+
+    def execute_flow(self, name, speed_value):
+        speed = parse_flow_speed(speed_value)
+        if speed is None:
+            state = self.snapshot()
+            state["ok"] = False
+            state["message"] = "執行速度須為 1 至 15"
+            return state, 400
+        flow = find_flow(name)
+        if flow is None:
+            state = self.snapshot()
+            state["ok"] = False
+            state["message"] = "找不到流程"
+            return state, 400
+        limit_error = flow_target_limit_error(self, flow["joints"])
+        if limit_error:
+            state = self.snapshot()
+            state["ok"] = False
+            state["message"] = limit_error
+            return state, 400
+        with self.lock:
+            if self.command is None:
+                state = self.snapshot()
+                state["ok"] = False
+                state["message"] = "尚未連接電控柜"
+                return state, 400
+            if not _robot_enabled_is_on(self.enabled):
+                state = self.snapshot()
+                state["ok"] = False
+                state["message"] = "尚未使能"
+                return state, 400
+            enabled_now = _robot_enabled_is_on(self.enabled)
+        if not enabled_now:
+            state = self.snapshot()
+            state["ok"] = False
+            state["message"] = "尚未使能"
+            return state, 400
+        if not self.refresh_status_joints():
+            state = self.snapshot()
+            state["ok"] = False
+            state["message"] = "角度讀數無效"
+            return state, 400
+        command = build_joint_move_command(flow["joints"], speed)
+        try:
+            # 沿用既有 10001，不重送。依 V3 文件，未在 1.5.13 驗證。
+            with self.command_io_lock:
+                reply = self.transact(command, recv_timeout=JOINT_MOVE_RECV_TIMEOUT_SEC)
+        except socket.timeout:
+            state = self.snapshot()
+            state["ok"] = False
+            state["message"] = "未收到回應"
+            state["sent"] = command
+            return state, 400
+        except OSError:
+            with self.lock:
+                self.close_all("連線已中斷", True)
+            state = self.snapshot()
+            state["ok"] = False
+            state["message"] = "未收到回應"
+            state["sent"] = command
+            return state, 400
+        except json.JSONDecodeError:
+            with self.lock:
+                self.command_needs_drain = True
+            state = self.snapshot()
+            state["ok"] = False
+            state["message"] = "未收到回應"
+            state["sent"] = command
+            return state, 400
+        if not reply or str(reply.get("errorCode", "")) != "0":
+            detail = ""
+            if reply:
+                detail = str(reply.get("errorMsg") or reply.get("errorCode") or "")
+            state = self.snapshot()
+            state["ok"] = False
+            state["message"] = detail or "指令未執行"
+            state["errorMsg"] = detail
+            state["sent"] = command
+            return state, 400
+        state = self.snapshot()
+        state["ok"] = True
+        state["message"] = "已送出"
+        state["sent"] = command
+        state["unverified"] = "依 V3 文件，未在 1.5.13 驗證"
+        return state, 200
+
+    def stop_flow(self):
+        with self.lock:
+            if self.command is None:
+                state = self.snapshot()
+                state["ok"] = False
+                state["message"] = "尚未連接電控柜"
+                return state, 400
+        command = build_flow_stop_command()
+        try:
+            # 沿用既有 10001，不重送。未驗證 1.5.13 能否停止 joint_move。
+            with self.command_io_lock:
+                reply = self.transact(command)
+        except socket.timeout:
+            state = self.snapshot()
+            state["ok"] = False
+            state["message"] = "未收到回應"
+            state["sent"] = command
+            return state, 400
+        except OSError:
+            with self.lock:
+                self.close_all("連線已中斷", True)
+            state = self.snapshot()
+            state["ok"] = False
+            state["message"] = "未收到回應"
+            state["sent"] = command
+            return state, 400
+        except json.JSONDecodeError:
+            with self.lock:
+                self.command_needs_drain = True
+            state = self.snapshot()
+            state["ok"] = False
+            state["message"] = "未收到回應"
+            state["sent"] = command
+            return state, 400
+        if not reply or str(reply.get("errorCode", "")) != "0":
+            detail = ""
+            if reply:
+                detail = str(reply.get("errorMsg") or reply.get("errorCode") or "")
+            state = self.snapshot()
+            state["ok"] = False
+            state["message"] = detail or "指令未執行"
+            state["errorMsg"] = detail
+            state["sent"] = command
+            return state, 400
+        state = self.snapshot()
+        state["ok"] = True
+        state["message"] = "已送出停止"
+        state["sent"] = command
+        state["unverified"] = "未驗證 1.5.13 能否停止 joint_move"
+        return state, 200
 
     def disconnect(self):
         with self.lock:
@@ -1525,6 +1750,390 @@ class RobotLink:
             return self.snapshot(), 200
 
 
+LINK_ICON_STATE_PATH = Path(__file__).resolve().with_name("link_icon_state.json")
+LINK_ICON_STATE_LOCK = threading.Lock()
+STATUS_READ_TIMEOUT_SEC = 2.0
+
+
+def default_link_icon_state():
+    return {
+        "network": False,
+        "cabinet": False,
+        "power": False,
+        "enable": False,
+        "wifi_name": "",
+        "cabinet_ip": "",
+    }
+
+
+def cascade_link_icon_state(state):
+    saved = default_link_icon_state()
+    raw = state if isinstance(state, dict) else {}
+    saved["network"] = bool(raw.get("network"))
+    saved["cabinet"] = bool(raw.get("cabinet"))
+    saved["power"] = bool(raw.get("power"))
+    saved["enable"] = bool(raw.get("enable"))
+    saved["wifi_name"] = str(raw.get("wifi_name") or "")
+    saved["cabinet_ip"] = str(raw.get("cabinet_ip") or "")
+    if not saved["network"]:
+        saved["cabinet"] = False
+    if not saved["cabinet"]:
+        saved["power"] = False
+    if not saved["power"]:
+        saved["enable"] = False
+    return saved
+
+
+def _write_link_icon_state_unlocked(state):
+    payload = cascade_link_icon_state(state)
+    LINK_ICON_STATE_PATH.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return payload
+
+
+def load_link_icon_state():
+    with LINK_ICON_STATE_LOCK:
+        if not LINK_ICON_STATE_PATH.exists():
+            return _write_link_icon_state_unlocked(default_link_icon_state())
+        try:
+            raw = json.loads(LINK_ICON_STATE_PATH.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            return default_link_icon_state()
+        if not isinstance(raw, dict):
+            return default_link_icon_state()
+        return cascade_link_icon_state(raw)
+
+
+def save_link_icon_state(state):
+    with LINK_ICON_STATE_LOCK:
+        return _write_link_icon_state_unlocked(state)
+
+
+FLOWS_PATH = Path(__file__).resolve().with_name("flows.json")
+FLOWS_LOCK = threading.Lock()
+FLOW_NAME_MAX = 20
+FLOW_RESERVED_NAMES = ("空白項目", "標準示範")
+FLOW_SPEED_MIN = 1
+FLOW_SPEED_MAX = 15
+# 依 V3 文件，未在 1.5.13 驗證
+JOINT_MOVE_ACCEL = 30
+JOINT_MOVE_RECV_TIMEOUT_SEC = 30.0
+
+
+def build_joint_move_command(joints, speed):
+    """依 V3 文件，未在 1.5.13 驗證。只組這 5 個欄位，角度單位是度。"""
+    return {
+        "cmdName": "joint_move",
+        "relFlag": 0,
+        "jointPosition": [float(value) for value in joints[:6]],
+        "speed": int(speed),
+        "accel": JOINT_MOVE_ACCEL,
+    }
+
+
+def build_flow_stop_command():
+    """沿用本專案既有 stop_program。未驗證 1.5.13 能否停止 joint_move。"""
+    return {"cmdName": "stop_program"}
+
+
+def normalize_flow_name(name):
+    return str(name or "").strip()
+
+
+def flow_name_error(name, existing_names):
+    text = normalize_flow_name(name)
+    if not text:
+        return "流程名稱不可空白"
+    if len(text) > FLOW_NAME_MAX:
+        return "流程名稱最多 20 字"
+    taken = set(FLOW_RESERVED_NAMES)
+    for item in existing_names or []:
+        taken.add(normalize_flow_name(item))
+    if text in taken:
+        return "流程名稱不能重覆"
+    return ""
+
+
+def _clean_flow_joints(joints):
+    if not isinstance(joints, list) or len(joints) < 6:
+        return None
+    cleaned = []
+    for value in joints[:6]:
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return None
+        if number != number:
+            return None
+        cleaned.append(number)
+    return cleaned
+
+
+def load_flows():
+    """Missing or damaged flows.json is an empty list."""
+    with FLOWS_LOCK:
+        if not FLOWS_PATH.exists():
+            return []
+        try:
+            raw = json.loads(FLOWS_PATH.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            return []
+        items = raw.get("flows") if isinstance(raw, dict) else raw
+        if not isinstance(items, list):
+            return []
+        flows = []
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            name = normalize_flow_name(item.get("name"))
+            joints = _clean_flow_joints(item.get("joints"))
+            if not name or joints is None:
+                continue
+            flows.append({
+                "name": name,
+                "joints": joints,
+                "created_at": str(item.get("created_at") or ""),
+            })
+        return flows
+
+
+def find_flow(name):
+    wanted = normalize_flow_name(name)
+    for item in load_flows():
+        if item["name"] == wanted:
+            return item
+    return None
+
+
+def save_flow(name, joints, real_mode=False):
+    flows = load_flows()
+    error = flow_name_error(name, [item["name"] for item in flows])
+    if error:
+        return {"ok": False, "message": error, "flows": flows}
+    cleaned = _clean_flow_joints(joints)
+    if cleaned is None:
+        return {"ok": False, "message": "角度讀數無效", "flows": flows}
+    if real_mode and not ROBOT.refresh_status_joints():
+        return {"ok": False, "message": "角度讀數無效", "flows": flows}
+    record = {
+        "name": normalize_flow_name(name),
+        "joints": cleaned,
+        "created_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+    }
+    flows.append(record)
+    with FLOWS_LOCK:
+        FLOWS_PATH.write_text(
+            json.dumps({"flows": flows}, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+    return {"ok": True, "message": "", "flow": record, "flows": flows}
+
+
+def flow_target_limit_error(robot, joints):
+    for index, value in enumerate(joints[:6]):
+        limits = robot._joint_limits_deg(index)
+        if limits is None:
+            return "目標角度超出關節限位"
+        low, high = limits
+        if value < low or value > high:
+            return "目標角度超出關節限位"
+    return ""
+
+
+def parse_flow_speed(value):
+    try:
+        speed = int(value)
+    except (TypeError, ValueError):
+        return None
+    if speed < FLOW_SPEED_MIN or speed > FLOW_SPEED_MAX:
+        return None
+    return speed
+
+
+def read_status_port(ip, timeout=STATUS_READ_TIMEOUT_SEC):
+    """Short read of status port 10000. Sends no command and does not keep the socket."""
+    sock = socket.socket()
+    sock.settimeout(timeout)
+    packet = None
+    raw_text = ""
+    try:
+        sock.connect((ip, STATUS_PORT))
+        buffer = b""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            raw, buffer = take_json(buffer)
+            if raw is not None:
+                raw_text = raw.decode("utf-8", "replace")
+                packet = json.loads(raw_text)
+                if isinstance(packet, dict) and ("powered_on" in packet or "enabled" in packet):
+                    break
+                packet = None
+                continue
+            remain = deadline - time.monotonic()
+            if remain <= 0:
+                break
+            sock.settimeout(remain)
+            chunk = sock.recv(65536)
+            if not chunk:
+                break
+            buffer += chunk
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError):
+        packet = None
+        raw_text = ""
+    finally:
+        try:
+            sock.close()
+        except OSError:
+            pass
+    if not isinstance(packet, dict):
+        return {"ok": False, "powered_on": None, "enabled": None, "raw": raw_text}
+    return {
+        "ok": True,
+        "powered_on": packet.get("powered_on") if "powered_on" in packet else None,
+        "enabled": packet.get("enabled") if "enabled" in packet else None,
+        "raw": raw_text,
+    }
+
+
+def _status_flag_on(value):
+    return value in (1, True, "1")
+
+
+def persist_link_icon_state_from_runtime():
+    """Save the four icon flags from the current Wi-Fi and long-connection result."""
+    try:
+        wifi = wifi_current()
+    except (OSError, subprocess.TimeoutExpired):
+        wifi = {"connected": False, "name": "", "cab_ip": ""}
+    snap = ROBOT.snapshot()
+    network = bool(wifi.get("connected") and wifi.get("name"))
+    cabinet = bool(network and snap.get("connected"))
+    powered_value = snap.get("powered")
+    enabled_value = snap.get("enabled")
+    cab_ip = str(snap.get("ip") or wifi.get("cab_ip") or "")
+    if cabinet and cab_ip and (powered_value is None or enabled_value is None):
+        status = read_status_port(cab_ip)
+        if status.get("ok"):
+            if powered_value is None:
+                powered_value = status.get("powered_on")
+            if enabled_value is None:
+                enabled_value = status.get("enabled")
+    powered = cabinet and _robot_powered_is_on(powered_value)
+    enabled = powered and _robot_enabled_is_on(enabled_value)
+    return save_link_icon_state(
+        {
+            "network": network,
+            "cabinet": cabinet,
+            "power": powered,
+            "enable": enabled,
+            "wifi_name": str(wifi.get("name") or "") if network else "",
+            "cabinet_ip": cab_ip if network else "",
+        }
+    )
+
+
+def run_link_check():
+    """Read baseline, probe live links, overwrite the file, and do not open a long connection."""
+    baseline = load_link_icon_state()
+    live = {
+        "network": False,
+        "cabinet_reachable": False,
+        "cabinet": False,
+        "power": False,
+        "enable": False,
+        "power_known": False,
+        "enable_known": False,
+        "wifi_name": "",
+        "cabinet_ip": "",
+        "status_raw": "",
+        "version_raw": "",
+    }
+    unknown = False
+    message = ""
+    try:
+        wifi = wifi_current()
+    except (OSError, subprocess.TimeoutExpired) as error:
+        wifi = {"ok": False, "connected": False, "name": "", "cab_ip": "", "message": str(error)}
+        unknown = True
+        message = "未知"
+    if wifi.get("ok") is False and not wifi.get("connected"):
+        unknown = True
+        message = "未知"
+    network = bool(wifi.get("connected") and wifi.get("name"))
+    live["network"] = network
+    live["wifi_name"] = str(wifi.get("name") or "") if network else ""
+    live["cabinet_ip"] = str(wifi.get("cab_ip") or "") if network else ""
+    snap = ROBOT.snapshot()
+    live["cabinet"] = bool(network and snap.get("connected"))
+    if live["cabinet"] and snap.get("ip"):
+        live["cabinet_ip"] = str(snap.get("ip"))
+    if network and live["cabinet_ip"]:
+        try:
+            if snap.get("connected") and snap.get("ip") == live["cabinet_ip"]:
+                info = ROBOT.query_linked_cabinet_info("run_link_check")
+            else:
+                info = _query_cabinet_info(live["cabinet_ip"])
+            live["version_raw"] = str((info or {}).get("version_raw") or "")
+            live["cabinet_reachable"] = bool(info) and str((info or {}).get("errorSource") or "") != "local"
+        except (OSError, json.JSONDecodeError, TypeError, ValueError):
+            live["cabinet_reachable"] = False
+        status = read_status_port(live["cabinet_ip"])
+        live["status_raw"] = str(status.get("raw") or "")
+        if snap.get("connected"):
+            ROBOT.ensure_status()
+        if status.get("ok") and status.get("powered_on") is not None:
+            live["power_known"] = True
+            live["power"] = _status_flag_on(status.get("powered_on"))
+        if status.get("ok") and status.get("enabled") is not None:
+            live["enable_known"] = True
+            live["enable"] = bool(live["power"]) and _status_flag_on(status.get("enabled"))
+        if not live["power_known"] or not live["enable_known"]:
+            unknown = True
+            message = "未知"
+    elif network:
+        unknown = True
+        message = "未知"
+    saved = cascade_link_icon_state(
+        {
+            "network": live["network"],
+            "cabinet": live["cabinet"],
+            "power": bool(live["cabinet"] and live["power_known"] and live["power"]),
+            "enable": bool(live["cabinet"] and live["enable_known"] and live["enable"]),
+            "wifi_name": live["wifi_name"],
+            "cabinet_ip": live["cabinet_ip"],
+        }
+    )
+    if unknown:
+        # 實查失敗或逾時：四項存 false，畫面顯示未知。
+        saved = cascade_link_icon_state(default_link_icon_state())
+        message = "未知"
+    changed = any(bool(baseline.get(key)) != bool(saved.get(key)) for key in ("network", "cabinet", "power", "enable"))
+    identity_changed = False
+    if baseline.get("wifi_name") and live["wifi_name"] and baseline.get("wifi_name") != live["wifi_name"]:
+        identity_changed = True
+    if baseline.get("cabinet_ip") and live["cabinet_ip"] and baseline.get("cabinet_ip") != live["cabinet_ip"]:
+        identity_changed = True
+    saved = save_link_icon_state(saved)
+    if identity_changed and not message:
+        message = "網絡名稱或電控柜 IP 與上次不同，已以實查覆寫"
+    return {
+        "ok": not unknown,
+        "unknown": unknown,
+        "changed": changed,
+        "identityChanged": identity_changed,
+        "message": message or ("未知" if unknown else ""),
+        "baseline": baseline,
+        "live": live,
+        "saved": saved,
+        "connected": bool(snap.get("connected")),
+        "powered": live["power"] if live["power_known"] else None,
+        "enabled": live["enable"] if live["enable_known"] else None,
+        "enableKnown": bool(live["enable_known"]),
+    }
+
+
 ROBOT = RobotLink()
 
 
@@ -1553,6 +2162,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split("?", 1)[0]
         if path == "/api/state":
+            ROBOT.refresh_status_joints()
             self.end_json(ROBOT.snapshot())
         elif path == "/api/wifi":
             self.end_json(wifi_networks())
@@ -1560,6 +2170,12 @@ class Handler(BaseHTTPRequestHandler):
             self.end_json(wifi_current())
         elif path == "/api/cabinets":
             self.end_json(cabinets_nearby())
+        elif path == "/api/link-icon-state":
+            self.end_json(load_link_icon_state())
+        elif path == "/api/link-check":
+            self.end_json(run_link_check())
+        elif path == "/api/flows":
+            self.end_json({"ok": True, "flows": load_flows()})
         else:
             self.end_json({"message": "找不到"}, 404)
 
@@ -1567,13 +2183,24 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         body = self.read_body()
         if path == "/api/wifi/connect":
-            self.end_json(wifi_connect(str(body.get("name", ""))))
+            result = wifi_connect(str(body.get("name", "")))
+            if result.get("ok") and result.get("connected"):
+                persist_link_icon_state_from_runtime()
+            self.end_json(result)
         elif path == "/api/wifi/disconnect":
-            self.end_json(wifi_disconnect())
+            result = wifi_disconnect()
+            if result.get("ok") and not result.get("connected"):
+                persist_link_icon_state_from_runtime()
+            self.end_json(result)
         elif path == "/api/connect":
-            self.end_json(ROBOT.connect(str(body.get("ip", ""))))
+            result = ROBOT.connect(str(body.get("ip", "")))
+            if result.get("connected"):
+                persist_link_icon_state_from_runtime()
+            self.end_json(result)
         elif path == "/api/disconnect":
-            self.end_json(ROBOT.disconnect())
+            result = ROBOT.disconnect()
+            persist_link_icon_state_from_runtime()
+            self.end_json(result)
         elif path == "/api/cab-error/ack":
             self.end_json(ROBOT.acknowledge_cab_error())
         elif path == "/api/cab-error/refresh":
@@ -1605,9 +2232,13 @@ class Handler(BaseHTTPRequestHandler):
             action = str(body.get("action", "")).strip().lower()
             if action == "on":
                 state, code = ROBOT.power_on()
+                if code == 200:
+                    persist_link_icon_state_from_runtime()
                 self.end_json(state, code)
             elif action == "off":
                 state, code = ROBOT.power_off()
+                if code == 200:
+                    persist_link_icon_state_from_runtime()
                 self.end_json(state, code)
             else:
                 state = ROBOT.snapshot()
@@ -1618,6 +2249,8 @@ class Handler(BaseHTTPRequestHandler):
             action = str(body.get("action", "")).strip().lower()
             if action == "on":
                 state, code = ROBOT.enable_robot()
+                if code == 200:
+                    persist_link_icon_state_from_runtime()
                 self.end_json(state, code)
             else:
                 state = ROBOT.snapshot()
@@ -1626,6 +2259,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_json(state, 400)
         elif path == "/api/disable":
             state, code = ROBOT.disable_robot()
+            if code == 200:
+                persist_link_icon_state_from_runtime()
             self.end_json(state, code)
         elif path == "/api/jog":
             state, code = ROBOT.api_jog(body.get("joint"), body.get("direction"), body.get("holdSec"))
@@ -1633,11 +2268,21 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/stop":
             state, code = ROBOT.api_stop(body.get("joint"))
             self.end_json(state, code)
+        elif path == "/api/flows":
+            result = save_flow(body.get("name"), body.get("joints"), bool(body.get("realMode")))
+            self.end_json(result, 200 if result.get("ok") else 400)
+        elif path == "/api/flow/execute":
+            state, code = ROBOT.execute_flow(body.get("name"), body.get("speed"))
+            self.end_json(state, code)
+        elif path == "/api/flow/stop":
+            state, code = ROBOT.stop_flow()
+            self.end_json(state, code)
         else:
             self.end_json({"message": "找不到"}, 404)
 
 
 if __name__ == "__main__":
+    ROBOT.start_status_watch()
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     print("Device bridge http://%s:%s" % (HOST, PORT), flush=True)
     server.serve_forever()

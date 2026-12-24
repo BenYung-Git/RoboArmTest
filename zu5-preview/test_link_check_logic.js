@@ -20,6 +20,7 @@ function testBusyText() {
 function testTimeoutBound() {
   assert.ok(logic.LINK_CHECK_TIMEOUT_MS > 0);
   assert.ok(logic.LINK_CHECK_TIMEOUT_MS <= 15000);
+  assert.strictEqual(logic.LINK_CHECK_UNKNOWN_TEXT, "未知");
 }
 
 function testReadOnlyPathsOnly() {
@@ -60,7 +61,9 @@ function testIndexWiring() {
   assert.ok(checkBlock.indexOf("/api/power") < 0);
   assert.ok(checkBlock.indexOf("/api/enable") < 0);
   assert.ok(checkBlock.indexOf("/api/jog") < 0);
-  assert.ok(checkBlock.indexOf("/api/wifi/current") >= 0);
+  assert.ok(checkBlock.indexOf("/api/connect") < 0);
+  assert.ok(checkBlock.indexOf("/api/link-icon-state") >= 0);
+  assert.ok(checkBlock.indexOf("/api/link-check") >= 0);
   assert.ok(checkBlock.indexOf("/api/state") >= 0);
   assert.ok(src.indexOf("setInterval(syncWifiCurrent, 4000)") < 0);
   assert.ok(src.indexOf("runLinkCheck();") >= 0);
@@ -155,66 +158,50 @@ function applyLinkCheckFlagsLikeIndex(state) {
 function testLinkCheckSyncsEnableForRealItemJointLock() {
   var cab = require("./cab_error_logic.js");
   var src = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
-  var flagStart = src.indexOf("function linkCheckApplyReadFlags");
-  var flagEnd = src.indexOf("function linkCheckJudgeFromReplies", flagStart);
-  var flagBlock = src.slice(flagStart, flagEnd > flagStart ? flagEnd : flagStart + 2000);
-  assert.ok(flagBlock.indexOf("deviceEnabled = isEnabledFlag(state && state.enabled)") >= 0);
-  assert.ok(flagBlock.indexOf("deviceFault = Boolean(state && state.fault)") >= 0);
-  assert.ok(flagBlock.indexOf("if (!deviceLinked)") >= 0);
-  assert.ok(flagBlock.indexOf("deviceEnabled = false") >= 0);
-
   var checkStart = src.indexOf("function runLinkCheck");
   var checkEnd = src.indexOf("if (linkCheckBtn)", checkStart);
-  var checkBlock = src.slice(checkStart, checkEnd > checkStart ? checkEnd : checkStart + 4000);
-  var applyAt = checkBlock.indexOf("linkCheckApplyReadFlags(wifiBody, state)");
-  var paintAt = checkBlock.indexOf("applyJointReadOnly()", applyAt);
-  assert.ok(applyAt >= 0);
-  assert.ok(paintAt > applyAt);
+  var checkBlock = src.slice(checkStart, checkEnd > checkStart ? checkEnd : checkStart + 5000);
+  var fileAt = checkBlock.indexOf("/api/link-icon-state");
+  var liveAt = checkBlock.indexOf("/api/link-check");
+  var paintAt = checkBlock.indexOf("linkCheckPaintJudge(judge)");
+  assert.ok(fileAt >= 0);
+  assert.ok(liveAt > fileAt);
+  assert.ok(paintAt > liveAt);
+  assert.ok(checkBlock.indexOf("linkCheckLiveEnableKnown = Boolean(result && result.enableKnown)") >= 0);
   assert.ok(src.indexOf("window.paintJointEnds = paintJointEnds") >= 0);
   assert.ok(src.indexOf("window.liveJogJointAllowed = liveJogJointAllowed") >= 0);
 
-  var enabled = applyLinkCheckFlagsLikeIndex({
-    connected: true,
-    enabled: true,
-    fault: false
-  });
-  assert.strictEqual(cab.jointPanelLocked({
+  assert.strictEqual(logic.realJointsUnlocked({
     demoSelected: false,
-    linked: enabled.linked,
-    enabled: enabled.enabled,
-    fault: enabled.fault
+    enableKnown: true,
+    enabled: true
+  }), true);
+  assert.strictEqual(logic.realJointsUnlocked({
+    demoSelected: false,
+    enableKnown: true,
+    enabled: false
   }), false);
-
-  var disabled = applyLinkCheckFlagsLikeIndex({
-    connected: true,
-    enabled: 0,
-    fault: false
-  });
+  assert.strictEqual(logic.realJointsUnlocked({
+    demoSelected: false,
+    enableKnown: false,
+    enabled: true
+  }), false);
   assert.strictEqual(cab.jointPanelLocked({
     demoSelected: false,
-    linked: disabled.linked,
-    enabled: disabled.enabled,
-    fault: disabled.fault
-  }), true);
-
-  var faulted = applyLinkCheckFlagsLikeIndex({
-    connected: true,
-    enabled: true,
-    fault: true
-  });
+    enabled: true
+  }), false);
   assert.strictEqual(cab.jointPanelLocked({
     demoSelected: false,
-    linked: faulted.linked,
-    enabled: faulted.enabled,
-    fault: faulted.fault
+    enabled: false
   }), true);
-
-  var disconnected = applyLinkCheckFlagsLikeIndex({
-    connected: false,
-    enabled: true,
-    fault: false
-  });
-  assert.strictEqual(disconnected.enabled, false);
+  assert.strictEqual(logic.flagsDiffer(
+    { network: true, cabinet: false, power: false, enable: false },
+    { network: true, cabinet: true, power: false, enable: false }
+  ), true);
+  assert.strictEqual(logic.identityDiffer(
+    { wifi_name: "CAB7212231", cabinet_ip: "10.5.5.100" },
+    { wifi_name: "OTHER", cabinet_ip: "10.5.5.100" }
+  ), true);
 }
 
 function testAddArmPickOnlyDefaultAndLinked() {
